@@ -1,4 +1,4 @@
-# SIPAKAR — Sistem Informasi Pengelolaan Arsip Kepegawaian (SMPN 7 Jakarta)
+# SIPAKAR — Sistem Informasi Pengelolaan Arsip Karyawan (SMPN 7 Jakarta)
 
 Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan arsip dokumen kepegawaian internal **SMPN 7 Jakarta**, terintegrasi dengan **PostgreSQL (Supabase / Neon) + Prisma ORM**, **NextAuth Google OAuth2**, dan **Google Drive API**.
 
