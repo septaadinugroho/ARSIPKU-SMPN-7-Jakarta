@@ -1,0 +1,58 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum FileSource {
+  LOCAL_UPLOAD
+  GOOGLE_DRIVE
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String?
+  email     String   @unique
+  image     String?
+  createdAt DateTime @default(now())
+}
+
+model Employee {
+  id        String    @id @default(cuid())
+  nip       String    @unique
+  name      String
+  position  String
+  division  String
+  createdAt DateTime  @default(now())
+  archives  Archive[]
+}
+
+model Archive {
+  id             String     @id @default(cuid())
+  employeeId     String
+  employee       Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  category       String
+  docNumber      String
+  issueDate      DateTime
+  expiryDate     DateTime?
+  isLifetime     Boolean    @default(false)
+  status         String     @default("Terverifikasi") // "Terverifikasi" | "Menunggu Verifikasi" | "Kedaluwarsa"
+  fileSource     FileSource @default(LOCAL_UPLOAD)
+  driveFileId    String?
+  driveViewUrl   String?
+  fileName       String?
+  fileSize       Int?
+  notes          String?    @db.Text
+  createdByEmail String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([employeeId])
+  @@index([category])
+  @@index([status])
+  @@index([createdByEmail])
+}

@@ -1,22 +1,22 @@
-# SIPAKAR — Sistem Informasi Pengelolaan Arsip Kepegawaian (SMPN 7 Jakarta)
+# ARSIPKU — Arsip Kepegawaian & Tata Usaha (SMPN 7 Jakarta)
 
-Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan arsip dokumen kepegawaian internal **SMPN 7 Jakarta**, terintegrasi dengan **PostgreSQL (Supabase / Neon) + Prisma ORM**, **NextAuth Google OAuth2**, dan **Google Drive API**.
+Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan arsip dokumen kepegawaian & tata usaha internal **SMPN 7 Jakarta**, terintegrasi dengan **PostgreSQL (Supabase / Neon) + Prisma ORM**, **NextAuth Google OAuth2**, dan **Google Drive API**.
 
 ## Fitur Utama
 
-- **Google OAuth2 Authentication (Tanpa RBAC)**: Semua pengguna yang berhasil login via Google memiliki hak akses penuh yang setara (Lihat, Tambah, Edit, Hapus, Pratinjau, Ekspor CSV).
+- **Google OAuth2 + Role & Ownership (`ADMIN_EMAILS`)**: Admin Utama yang terdaftar di `ADMIN_EMAILS` dapat mengelola seluruh arsip, sedangkan user non-admin hanya dapat mengedit/menghapus arsip yang mereka buat sendiri (`createdByEmail`).
 - **Dashboard & Statistik Real-time**:
-  - Total Pegawai Terdata (NIP unik)
-  - Total Dokumen Arsip
+  - Total Pegawai (NIP unik)
+  - Arsip Digital
   - Dokumen Terverifikasi
   - Perlu Tindak Lanjut (Menunggu Verifikasi / Kedaluwarsa)
-- **Filter & Pencarian Cepat**: Cari berdasarkan Nama Pegawai, NIP, atau Nomor Dokumen, serta filter berdasarkan Divisi/Unit Kerja dan Kategori Dokumen.
+- **Filter & Pencarian Cepat**: Cari berdasarkan Nama Pegawai, NIP, atau Nomor Dokumen, serta filter 5 Divisi/Unit Kerja baku dan 7 Kategori Dokumen baku.
 - **Form Arsip Reusable (Tambah & Edit)**:
-  - Bisa pilih pegawai yang sudah terdaftar (auto-fill NIP, Jabatan, Divisi) atau input pegawai baru langsung.
+  - Pilih pegawai yang sudah terdaftar (auto-fill NIP, Jabatan, Divisi) atau input pegawai baru langsung.
   - Checkbox **Seumur Hidup** yang menonaktifkan kolom tanggal kedaluwarsa.
   - Dua sumber lampiran: **Upload File Lokal** (stream langsung ke folder Google Drive SMPN 7 via `/api/drive/upload`) atau **Link / ID Google Drive** yang sudah ada.
 - **Pratinjau Dokumen Inline**: Klik ikon mata pada tabel lalu klik **Pratinjau File** untuk membuka iframe Google Drive Viewer langsung di dalam modal tanpa berpindah halaman.
-- **Ekspor CSV**: Ekspor data tabel yang sedang ditampilkan ke file `.csv` kompatibel Excel (UTF-8 BOM + format NIP aman).
+- **Ekspor Excel (`.xlsx`)**: Ekspor data tabel yang sedang ditampilkan ke file Excel asli (`ARSIPKU_Pegawai_SMPN7_YYYY-MM-DD.xlsx`) dengan format NIP teks aman dan hyperlink Google Drive.
 
 ---
 
@@ -38,10 +38,10 @@ Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan ar
      - Production (Vercel): `https://<domain-anda>.vercel.app/api/auth/callback/google`
 5. Salin `Client ID` dan `Client Secret` ke `.env`.
 
-### 3. Ambil `GOOGLE_DRIVE_FOLDER_ID`
-1. Buka folder target penyimpanan arsip di Google Drive (misal folder *Arsip Kepegawaian SMPN 7 Jakarta*).
-2. Lihat URL browser: `https://drive.google.com/drive/folders/<FOLDER_ID>`
-3. Salin `<FOLDER_ID>` ke `GOOGLE_DRIVE_FOLDER_ID`.
+### 3. Ambil `GOOGLE_DRIVE_FOLDER_ID` & Atur `ADMIN_EMAILS`
+1. Buka folder target penyimpanan arsip di Google Drive (misal folder *ARSIPKU SMPN 7 Jakarta*).
+2. Lihat URL browser: `https://drive.google.com/drive/folders/<FOLDER_ID>` dan salin `<FOLDER_ID>` ke `GOOGLE_DRIVE_FOLDER_ID`.
+3. Isi `ADMIN_EMAILS` dengan email akun Google Admin Utama (pisahkan dengan koma jika lebih dari satu).
 
 ### 4. Jalankan Secara Lokal
 ```bash
@@ -65,4 +65,3 @@ npm run dev
 1. Push repository ke GitHub/GitLab/Bitbucket dan import ke Vercel.
 2. Masukkan seluruh variabel dari `.env.example` ke **Project Settings > Environment Variables** di Vercel (ubah `NEXTAUTH_URL` menjadi URL domain Vercel Anda).
 3. Deploy — script `"build": "prisma generate && next build"` akan otomatis men-generate Prisma Client sebelum build Next.js.
-# SIPAKAR-SMPN-7-Jakarta

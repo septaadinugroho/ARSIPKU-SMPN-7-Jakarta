@@ -1,0 +1,578 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { signOut } from "next-auth/react";
+import Image from "next/image";
+import {
+  FileSpreadsheet,
+  Plus,
+  Users,
+  Folders,
+  BadgeCheck,
+  Hourglass,
+  LogOut,
+  Database,
+  Trash2,
+  Cloud,
+  TrendingUp,
+  CheckCircle2,
+  Layers,
+} from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { LiquidBackground } from "@/components/ui/LiquidBackground";
+import { Modal } from "@/components/ui/Modal";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { useToast } from "@/components/ui/Toast";
+import { StatsCard } from "@/components/dashboard/StatsCard";
+import { FilterBar } from "@/components/dashboard/FilterBar";
+import { ArchiveTable } from "@/components/dashboard/ArchiveTable";
+import { ArchivePreviewModal } from "@/components/dashboard/ArchivePreviewModal";
+import { ArchiveForm } from "@/components/forms/ArchiveForm";
+import { canManageArchive, exportArchivesToExcel } from "@/lib/utils";
+import {
+  DOCUMENT_CATEGORIES,
+  EMPLOYEE_DIVISIONS,
+  type ArchiveWithEmployee,
+  type EmployeeDTO,
+} from "@/types";
+
+interface DashboardClientProps {
+  initialArchives: ArchiveWithEmployee[];
+  initialEmployees: EmployeeDTO[];
+  dbWarning?: string | null;
+  isAdmin: boolean;
+  currentUserEmail: string | null;
+  user: {
+    name?: string | null;
+    email?: string | null;
+    image?: string | null;
+  };
+}
+
+export function DashboardClient({
+  initialArchives,
+  initialEmployees,
+  dbWarning = null,
+  isAdmin,
+  currentUserEmail,
+  user,
+}: DashboardClientProps) {
+  const { showToast } = useToast();
+
+  const [archives, setArchives] =
+    useState<ArchiveWithEmployee[]>(initialArchives);
+  const [employees, setEmployees] = useState<EmployeeDTO[]>(initialEmployees);
+
+  const [search, setSearch] = useState("");
+  const [division, setDivision] = useState("");
+  const [category, setCategory] = useState("");
+
+  // Modal States
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formMode, setFormMode] = useState<"create" | "edit">("create");
+  const [editingArchive, setEditingArchive] =
+    useState<ArchiveWithEmployee | null>(null);
+
+  const [previewArchive, setPreviewArchive] =
+    useState<ArchiveWithEmployee | null>(null);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+
+  const [deletingArchive, setDeletingArchive] =
+    useState<ArchiveWithEmployee | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Dynamic Bento Stats
+  const stats = useMemo(() => {
+    const uniqueNips = new Set(archives.map((item) => item.employee.nip));
+    const verifiedCount = archives.filter(
+      (item) => item.status === "Terverifikasi"
+    ).length;
+    const pendingCount = archives.filter(
+      (item) => item.status === "Menunggu Verifikasi"
+    ).length;
+    const expiredCount = archives.filter(
+      (item) => item.status === "Kedaluwarsa"
+    ).length;
+
+    return {
+      totalEmployees: uniqueNips.size,
+      totalArchives: archives.length,
+      verifiedCount,
+      pendingCount,
+      expiredCount,
+      followUpCount: pendingCount + expiredCount,
+    };
+  }, [archives]);
+
+  const filteredArchives = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return archives.filter((item) => {
+      if (division && item.employee.division !== division) {
+        return false;
+      }
+      if (category && item.category !== category) {
+        return false;
+      }
+      if (query) {
+        const matchesName = item.employee.name.toLowerCase().includes(query);
+        const matchesNip = item.employee.nip.toLowerCase().includes(query);
+        const matchesDoc = item.docNumber.toLowerCase().includes(query);
+        return matchesName || matchesNip || matchesDoc;
+      }
+      return true;
+    });
+  }, [archives, search, division, category]);
+
+  const handleResetFilters = () => {
+    setSearch("");
+    setDivision("");
+    setCategory("");
+  };
+
+  const handleOpenCreate = () => {
+    setFormMode("create");
+    setEditingArchive(null);
+    setIsFormOpen(true);
+  };
+
+  const handleOpenEdit = (archive: ArchiveWithEmployee) => {
+    if (
+      !canManageArchive({
+        isAdmin,
+        currentUserEmail,
+        createdByEmail: archive.createdByEmail,
+      })
+    ) {
+      showToast(
+        "Anda hanya dapat mengubah arsip yang Anda buat sendiri.",
+        "error"
+      );
+      return;
+    }
+    setFormMode("edit");
+    setEditingArchive(archive);
+    setIsFormOpen(true);
+  };
+
+  const handleOpenPreview = (archive: ArchiveWithEmployee) => {
+    setPreviewArchive(archive);
+    setIsPreviewOpen(true);
+  };
+
+  const handleFormSuccess = (
+    saved: ArchiveWithEmployee,
+    mode: "create" | "edit"
+  ) => {
+    if (mode === "create") {
+      setArchives((prev) => [saved, ...prev]);
+    } else {
+      setArchives((prev) =>
+        prev.map((item) => (item.id === saved.id ? saved : item))
+      );
+    }
+
+    setEmployees((prev) => {
+      const exists = prev.some((emp) => emp.id === saved.employee.id);
+      if (exists) {
+        return prev.map((emp) =>
+          emp.id === saved.employee.id ? saved.employee : emp
+        );
+      }
+      return [...prev, saved.employee].sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
+    });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingArchive) return;
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`/api/archives/${deletingArchive.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Gagal menghapus data arsip.");
+      }
+      setArchives((prev) =>
+        prev.filter((item) => item.id !== deletingArchive.id)
+      );
+      showToast("Data arsip berhasil dihapus.", "success");
+      setDeletingArchive(null);
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Gagal menghapus arsip.",
+        "error"
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (filteredArchives.length === 0) {
+      showToast("Tidak ada data arsip untuk diekspor.", "info");
+      return;
+    }
+    try {
+      await exportArchivesToExcel(filteredArchives);
+      showToast(
+        `Berhasil mengekspor ${filteredArchives.length} data arsip ke file Excel (.xlsx).`,
+        "success"
+      );
+    } catch (error) {
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Gagal mengekspor data arsip ke Excel.",
+        "error"
+      );
+    }
+  };
+
+  const userInitial = (user.name || user.email || "S")
+    .charAt(0)
+    .toUpperCase();
+
+  return (
+    <div className="relative flex min-h-screen flex-col overflow-x-hidden">
+      <LiquidBackground />
+
+      <div className="relative z-10 flex min-h-screen flex-col">
+        {/* Sticky macOS Liquid Glass Navigation Bar */}
+        <header className="sticky top-0 z-40 w-full border-b border-black/[0.06] bg-white/65 backdrop-blur-2xl saturate-[190%] shadow-[inset_0_1px_1px_rgba(255,255,255,0.7)] dark:border-white/[0.09] dark:bg-[#121620]/60 dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.12)]">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+            {/* App Identity & Mini macOS Traffic Lights */}
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="hidden items-center gap-1.5 border-r border-black/10 pr-2.5 sm:flex dark:border-white/10">
+                <span className="traffic-dot border border-[#E0443E] bg-[#FF5F56]" />
+                <span className="traffic-dot border border-[#DEA123] bg-[#FFBD2E]" />
+                <span className="traffic-dot border border-[#1AAB29] bg-[#27C93F]" />
+              </div>
+
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-black/10 bg-white/85 p-1 shadow-xs dark:border-white/15 dark:bg-white/[0.92]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo-smpn7.png"
+                  alt="Logo Resmi SMPN 7 Jakarta"
+                  width={36}
+                  height={36}
+                  className="h-full w-full object-contain"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-base font-semibold tracking-tight text-neutral-900 dark:text-white">
+                    ARSIPKU
+                  </span>
+                  <span className="hidden rounded-full border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-600 sm:inline-block dark:text-blue-400">
+                    SMPN 7 JAKARTA
+                  </span>
+                </div>
+                <p className="truncate text-[11px] text-neutral-500 dark:text-neutral-400">
+                  Arsip Kepegawaian &amp; Tata Usaha
+                </p>
+              </div>
+            </div>
+
+            {/* Action Controls */}
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <ThemeToggle />
+
+              {/* Ekspor Excel Button */}
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 active:scale-95 dark:border-emerald-400/25 dark:text-emerald-300 cursor-pointer"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="hidden sm:inline">Ekspor Excel</span>
+                <span className="sm:hidden">Excel</span>
+              </button>
+
+              {/* + Tambah Arsip Specular Pill */}
+              <Button
+                variant="primary"
+                size="md"
+                onClick={handleOpenCreate}
+                leftIcon={<Plus className="h-3.5 w-3.5" />}
+              >
+                <span className="hidden sm:inline">Tambah Arsip</span>
+                <span className="sm:hidden">Tambah</span>
+              </Button>
+
+              {/* User Profile Chip */}
+              <div className="flex h-9 items-center gap-2 rounded-full border border-black/10 bg-black/[0.03] pl-1 pr-1.5 dark:border-white/10 dark:bg-white/[0.05]">
+                {user.image ? (
+                  <Image
+                    src={user.image}
+                    alt={user.name || "Pengguna"}
+                    width={28}
+                    height={28}
+                    className="h-7 w-7 rounded-full object-cover ring-1 ring-white/40"
+                  />
+                ) : (
+                  <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 text-[11px] font-bold text-white shadow-inner">
+                    {userInitial}
+                  </div>
+                )}
+                <div className="hidden max-w-[140px] text-left leading-tight lg:block">
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate text-[11px] font-semibold text-neutral-900 dark:text-neutral-100">
+                      {user.name || "Staf SMPN 7"}
+                    </p>
+                    {isAdmin && (
+                      <span className="shrink-0 rounded-full bg-[#0A84FF]/15 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-[#0A84FF]">
+                        Admin
+                      </span>
+                    )}
+                  </div>
+                  <p className="truncate text-[9px] text-neutral-500 dark:text-neutral-400">
+                    {user.email}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => signOut({ callbackUrl: "/login" })}
+                  title="Keluar dari ARSIPKU"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-neutral-500 transition hover:bg-rose-500/15 hover:text-rose-600 dark:text-neutral-400 dark:hover:text-rose-400 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main className="mx-auto w-full max-w-7xl flex-1 space-y-7 px-4 py-8 sm:px-6 lg:px-8">
+          {dbWarning && (
+            <div className="liquid-glass flex items-start gap-3 rounded-2xl border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-200">
+              <Database className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div>
+                <p className="font-semibold">Koneksi Database Belum Siap</p>
+                <p className="mt-0.5 opacity-90">{dbWarning}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Top Overview Bar */}
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <div className="mb-1 flex items-center gap-2">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[#30D158]" />
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                  Pusat Data Pegawai
+                </span>
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl dark:text-white">
+                Repositori Dokumen Digital
+              </h1>
+            </div>
+
+            <div className="liquid-glass flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-200">
+              <Cloud className="h-3.5 w-3.5 text-[#30D158]" />
+              <span>Google Drive Cloud Sync Aktif</span>
+              <span className="h-1 w-1 rounded-full bg-neutral-400" />
+              <span className="font-semibold tabular-nums text-neutral-900 dark:text-white">
+                {archives.length} Dokumen
+              </span>
+            </div>
+          </div>
+
+          {/* 4 Liquid Glass Bento Metric Cards */}
+          <section
+            aria-label="Ringkasan Statistik Arsip"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <StatsCard
+              title="Total Pegawai"
+              value={stats.totalEmployees}
+              subtitle="Data GTK & Tenaga Kependidikan"
+              icon={<Users className="h-4 w-4" />}
+              iconContainerClassName="bg-blue-500/10 text-blue-600 border-blue-500/20 dark:text-blue-400"
+              microPill={
+                <>
+                  <TrendingUp className="h-3 w-3" />
+                  100% NIP
+                </>
+              }
+              microPillClassName="text-emerald-600 dark:text-emerald-400 border-emerald-500/20 bg-emerald-500/10"
+            />
+            <StatsCard
+              title="Arsip Digital"
+              value={stats.totalArchives}
+              subtitle="Tersimpan di Google Drive SMPN 7"
+              icon={<Folders className="h-4 w-4" />}
+              iconContainerClassName="bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400"
+              microPill={
+                <>
+                  <Cloud className="h-3 w-3" />
+                  Cloud Sync
+                </>
+              }
+              microPillClassName="text-purple-600 dark:text-purple-400 border-purple-500/20 bg-purple-500/10"
+            />
+            <StatsCard
+              title="Terverifikasi"
+              value={stats.verifiedCount}
+              subtitle="Lulus verifikasi berkas resmi"
+              icon={<BadgeCheck className="h-4 w-4" />}
+              valueClassName="text-emerald-600 dark:text-emerald-400"
+              iconContainerClassName="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400"
+              microPill="Valid"
+              microPillClassName="text-emerald-700 dark:text-emerald-300 border-emerald-500/20 bg-emerald-500/10"
+            />
+            <StatsCard
+              title="Perlu Tindak Lanjut"
+              value={stats.followUpCount}
+              subtitle={`${stats.pendingCount} Menunggu, ${stats.expiredCount} Kedaluwarsa`}
+              icon={<Hourglass className="h-4 w-4" />}
+              valueClassName="text-amber-600 dark:text-amber-400"
+              iconContainerClassName="bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400"
+              microPill="Review"
+              microPillClassName="text-amber-700 dark:text-amber-300 border-amber-500/20 bg-amber-500/10"
+            />
+          </section>
+
+          {/* macOS Finder Toolbar */}
+          <section aria-label="Pencarian dan Filter Arsip">
+            <FilterBar
+              search={search}
+              onSearchChange={setSearch}
+              division={division}
+              onDivisionChange={setDivision}
+              category={category}
+              onCategoryChange={setCategory}
+              divisions={EMPLOYEE_DIVISIONS}
+              categories={DOCUMENT_CATEGORIES}
+              onResetFilters={handleResetFilters}
+            />
+          </section>
+
+          {/* Liquid Glass Data Table */}
+          <section aria-label="Tabel Arsip Kepegawaian">
+            <ArchiveTable
+              archives={filteredArchives}
+              totalCount={archives.length}
+              isAdmin={isAdmin}
+              currentUserEmail={currentUserEmail}
+              onPreview={handleOpenPreview}
+              onEdit={handleOpenEdit}
+              onDelete={(item) => setDeletingArchive(item)}
+              onAddNew={handleOpenCreate}
+              onResetFilters={handleResetFilters}
+            />
+          </section>
+        </main>
+
+        {/* Floating Micro Footer */}
+        <footer className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-[11px] text-neutral-500 sm:flex-row sm:px-6 lg:px-8 dark:text-neutral-400">
+          <p className="text-center sm:text-left">
+            &copy; 2026{" "}
+            <span className="font-semibold text-neutral-700 dark:text-neutral-200">
+              ARSIPKU SMPN 7 Jakarta
+            </span>{" "}
+            &bull; Arsip Kepegawaian &amp; Tata Usaha Berbasis Cloud. All rights reserved.
+          </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/50 px-2.5 py-1 font-medium text-neutral-700 backdrop-blur-md dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-neutral-200">
+              <Layers className="h-3 w-3 text-neutral-800 dark:text-white" />
+              Next.js
+            </span>
+            <span className="text-neutral-400">&bull;</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/50 px-2.5 py-1 font-medium text-neutral-700 backdrop-blur-md dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-neutral-200">
+              <CheckCircle2 className="h-3 w-3 text-[#30D158]" />
+              PostgreSQL + Prisma
+            </span>
+            <span className="text-neutral-400">&bull;</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/50 px-2.5 py-1 font-medium text-neutral-700 backdrop-blur-md dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-neutral-200">
+              <Cloud className="h-3 w-3 text-[#0A84FF]" />
+              Google Drive V3
+            </span>
+          </div>
+        </footer>
+      </div>
+
+      {/* Modal Tambah / Edit Reusable */}
+      <ArchiveForm
+        mode={formMode}
+        isOpen={isFormOpen}
+        initialData={editingArchive}
+        employees={employees}
+        onClose={() => setIsFormOpen(false)}
+        onSuccess={handleFormSuccess}
+      />
+
+      {/* Modal Pratinjau & Detail Arsip (QuickLook) */}
+      <ArchivePreviewModal
+        archive={previewArchive}
+        isOpen={isPreviewOpen}
+        canManage={
+          previewArchive
+            ? canManageArchive({
+                isAdmin,
+                currentUserEmail,
+                createdByEmail: previewArchive.createdByEmail,
+              })
+            : false
+        }
+        onClose={() => setIsPreviewOpen(false)}
+        onEdit={(item) => handleOpenEdit(item)}
+      />
+
+      {/* Modal Konfirmasi Hapus */}
+      <Modal
+        isOpen={Boolean(deletingArchive)}
+        onClose={() => !isDeleting && setDeletingArchive(null)}
+        maxWidthClassName="max-w-md"
+      >
+        <div className="p-6">
+          <div className="flex items-start gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-rose-500/25 bg-rose-500/15 text-[#FF453A]">
+              <Trash2 className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-neutral-900 dark:text-white">
+                Hapus Arsip Kepegawaian?
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
+                Anda akan menghapus dokumen{" "}
+                <span className="font-mono font-semibold text-neutral-900 dark:text-white">
+                  {deletingArchive?.docNumber}
+                </span>{" "}
+                milik{" "}
+                <span className="font-semibold text-neutral-900 dark:text-white">
+                  {deletingArchive?.employee.name}
+                </span>
+                . Tindakan ini tidak dapat dibatalkan.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 flex items-center justify-end gap-2.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setDeletingArchive(null)}
+              disabled={isDeleting}
+            >
+              Batal
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              isLoading={isDeleting}
+              onClick={handleConfirmDelete}
+            >
+              Ya, Hapus Arsip
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
