@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { FileSource, type Prisma } from "@prisma/client";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { recordActivityLog } from "@/lib/activity-log";
 import { extractDriveFileId, getDrivePreviewUrl } from "@/lib/google-drive";
 import { ARCHIVE_STATUS_OPTIONS, type ArchiveFormPayload } from "@/types";
 
@@ -144,7 +145,7 @@ export async function POST(request: NextRequest) {
         create: { nip, name, position, division },
       });
 
-      return tx.archive.create({
+      const created = await tx.archive.create({
         data: {
           employeeId: employee.id,
           category,
@@ -166,6 +167,17 @@ export async function POST(request: NextRequest) {
         },
         include: { employee: true },
       });
+
+      return created;
+    });
+
+    await recordActivityLog({
+      action: "UPLOAD",
+      archiveId: createdArchive.id,
+      employeeName: name,
+      documentCategory: category,
+      documentNumber: docNumber,
+      performedByEmail: createdByEmail,
     });
 
     return NextResponse.json(createdArchive, { status: 201 });

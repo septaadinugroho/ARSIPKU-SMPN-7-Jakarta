@@ -15,8 +15,8 @@ import {
   Trash2,
   Cloud,
   TrendingUp,
-  CheckCircle2,
-  Layers,
+  MapPin,
+  Globe,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { LiquidBackground } from "@/components/ui/LiquidBackground";
@@ -27,11 +27,13 @@ import { StatsCard } from "@/components/dashboard/StatsCard";
 import { FilterBar } from "@/components/dashboard/FilterBar";
 import { ArchiveTable } from "@/components/dashboard/ArchiveTable";
 import { ArchivePreviewModal } from "@/components/dashboard/ArchivePreviewModal";
+import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
 import { ArchiveForm } from "@/components/forms/ArchiveForm";
 import { canManageArchive, exportArchivesToExcel } from "@/lib/utils";
 import {
   DOCUMENT_CATEGORIES,
   EMPLOYEE_DIVISIONS,
+  type AdminNotificationItem,
   type ArchiveWithEmployee,
   type EmployeeDTO,
 } from "@/types";
@@ -80,6 +82,7 @@ export function DashboardClient({
   const [deletingArchive, setDeletingArchive] =
     useState<ArchiveWithEmployee | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
 
   // Dynamic Bento Stats
   const stats = useMemo(() => {
@@ -182,6 +185,22 @@ export function DashboardClient({
         a.name.localeCompare(b.name)
       );
     });
+
+    setNotificationRefreshKey((prev) => prev + 1);
+  };
+
+  const handleSelectNotification = (item: AdminNotificationItem) => {
+    if (item.archiveId) {
+      const matched = archives.find((arch) => arch.id === item.archiveId);
+      if (matched) {
+        handleOpenPreview(matched);
+        return;
+      }
+    }
+
+    setDivision("");
+    setCategory("");
+    setSearch(item.documentNumber || item.employeeName);
   };
 
   const handleConfirmDelete = async () => {
@@ -198,6 +217,7 @@ export function DashboardClient({
       setArchives((prev) =>
         prev.filter((item) => item.id !== deletingArchive.id)
       );
+      setNotificationRefreshKey((prev) => prev + 1);
       showToast("Data arsip berhasil dihapus.", "success");
       setDeletingArchive(null);
     } catch (error) {
@@ -241,67 +261,48 @@ export function DashboardClient({
 
       <div className="relative z-10 flex min-h-screen flex-col">
         {/* Sticky macOS Liquid Glass Navigation Bar */}
-        <header className="sticky top-0 z-40 w-full border-b border-black/[0.06] bg-white/65 backdrop-blur-2xl saturate-[190%] shadow-[inset_0_1px_1px_rgba(255,255,255,0.7)] dark:border-white/[0.09] dark:bg-[#121620]/60 dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.12)]">
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-            {/* App Identity & Mini macOS Traffic Lights */}
+        <header className="sticky top-0 z-40 w-full border-b border-black/[0.06] bg-white/70 backdrop-blur-2xl saturate-[190%] shadow-[inset_0_1px_1px_rgba(255,255,255,0.7)] dark:border-white/[0.09] dark:bg-[#121620]/70 dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.12)]">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6 lg:px-8">
+            {/* Left Section: Institutional Brand Lockup */}
             <div className="flex min-w-0 items-center gap-3.5">
-              <div className="hidden items-center gap-1.5 border-r border-black/10 pr-2.5 sm:flex dark:border-white/10">
-                <span className="traffic-dot border border-[#E0443E] bg-[#FF5F56]" />
-                <span className="traffic-dot border border-[#DEA123] bg-[#FFBD2E]" />
-                <span className="traffic-dot border border-[#1AAB29] bg-[#27C93F]" />
-              </div>
-
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-black/10 bg-white/85 p-1 shadow-xs dark:border-white/15 dark:bg-white/[0.92]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-black/10 bg-white/90 p-1 shadow-xs dark:border-white/15 dark:bg-white/[0.92]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/logo-smpn7.png"
                   alt="Logo Resmi SMPN 7 Jakarta"
-                  width={36}
-                  height={36}
                   className="h-full w-full object-contain"
                 />
               </div>
 
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-base font-semibold tracking-tight text-neutral-900 dark:text-white">
+              <div className="flex min-w-0 flex-col justify-center">
+                <span className="truncate text-xs font-black uppercase leading-none tracking-tight text-neutral-900 sm:text-sm dark:text-white">
+                  SMP NEGERI 7 JAKARTA
+                </span>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <span className="text-[12px] font-extrabold leading-none tracking-tight text-[#0A84FF] dark:text-blue-400">
                     ARSIPKU
                   </span>
-                  <span className="hidden rounded-full border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-600 sm:inline-block dark:text-blue-400">
-                    SMPN 7 JAKARTA
+                  <span className="text-[11px] leading-none text-neutral-400">
+                    &bull;
+                  </span>
+                  <span className="truncate text-[11px] leading-none text-neutral-500 dark:text-neutral-400">
+                    Arsip Kepegawaian &amp; Tata Usaha
                   </span>
                 </div>
-                <p className="truncate text-[11px] text-neutral-500 dark:text-neutral-400">
-                  Arsip Kepegawaian &amp; Tata Usaha
-                </p>
               </div>
             </div>
 
-            {/* Action Controls */}
-            <div className="flex items-center gap-2 sm:gap-2.5">
+            {/* Right Section: Theme Switcher, Admin Bell, and User Profile */}
+            <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
               <ThemeToggle />
 
-              {/* Ekspor Excel Button */}
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 active:scale-95 dark:border-emerald-400/25 dark:text-emerald-300 cursor-pointer"
-              >
-                <FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="hidden sm:inline">Ekspor Excel</span>
-                <span className="sm:hidden">Excel</span>
-              </button>
-
-              {/* + Tambah Arsip Specular Pill */}
-              <Button
-                variant="primary"
-                size="md"
-                onClick={handleOpenCreate}
-                leftIcon={<Plus className="h-3.5 w-3.5" />}
-              >
-                <span className="hidden sm:inline">Tambah Arsip</span>
-                <span className="sm:hidden">Tambah</span>
-              </Button>
+              {/* Admin Notification Center (Hanya jika Admin) */}
+              {isAdmin && (
+                <NotificationCenter
+                  refreshSignal={notificationRefreshKey}
+                  onSelectNotification={handleSelectNotification}
+                />
+              )}
 
               {/* User Profile Chip */}
               <div className="flex h-9 items-center gap-2 rounded-full border border-black/10 bg-black/[0.03] pl-1 pr-1.5 dark:border-white/10 dark:bg-white/[0.05]">
@@ -452,6 +453,44 @@ export function DashboardClient({
             />
           </section>
 
+          {/* Relocated Action Bar (Between FilterBar and ArchiveTable) */}
+          <section
+            aria-label="Aksi Kelola dan Ekspor Arsip"
+            className="flex flex-wrap items-center justify-between gap-3 px-1"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                Kelola &amp; Ekspor:
+              </span>
+              <span className="rounded-lg border border-black/[0.06] bg-black/[0.035] px-2.5 py-1 text-[11px] font-medium text-neutral-700 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-neutral-200">
+                Arsip Digital SMPN 7 Jakarta
+              </span>
+              <span className="rounded-full bg-[#0A84FF]/10 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#0A84FF]">
+                {filteredArchives.length} berkas aktif
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                className="inline-flex h-9 items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 text-xs font-semibold text-emerald-700 shadow-xs transition hover:bg-emerald-500/20 active:scale-95 dark:border-emerald-400/25 dark:text-emerald-300 cursor-pointer"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Ekspor Excel</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenCreate}
+                className="inline-flex h-9 items-center gap-2 rounded-xl border border-white/25 bg-gradient-to-b from-[#0A84FF] to-[#0071E3] px-4 text-xs font-semibold text-white shadow-[0_2px_14px_rgba(10,132,255,0.4)] transition hover:brightness-110 active:scale-95 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Tambah Arsip</span>
+              </button>
+            </div>
+          </section>
+
           {/* Liquid Glass Data Table */}
           <section aria-label="Tabel Arsip Kepegawaian">
             <ArchiveTable
@@ -468,31 +507,42 @@ export function DashboardClient({
           </section>
         </main>
 
-        {/* Floating Micro Footer */}
-        <footer className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-[11px] text-neutral-500 sm:flex-row sm:px-6 lg:px-8 dark:text-neutral-400">
-          <p className="text-center sm:text-left">
-            &copy; 2026{" "}
-            <span className="font-semibold text-neutral-700 dark:text-neutral-200">
-              ARSIPKU SMPN 7 Jakarta
-            </span>{" "}
-            &bull; Arsip Kepegawaian &amp; Tata Usaha Berbasis Cloud. All rights reserved.
-          </p>
+        {/* Official Institutional Footer */}
+        <footer className="mx-auto w-full max-w-7xl border-t border-black/[0.06] px-4 py-6 text-[11px] text-neutral-500 sm:px-6 lg:px-8 dark:border-white/[0.08] dark:text-neutral-400">
+          <div className="flex flex-col items-center justify-between gap-3.5 lg:flex-row lg:items-center lg:gap-6">
+            <p className="text-center leading-relaxed lg:text-left">
+              &copy; 2026{" "}
+              <span className="font-semibold text-neutral-700 dark:text-neutral-200">
+                ARSIPKU
+              </span>{" "}
+              &bull; Arsip Kepegawaian &amp; Tata Usaha SMPN 7 Jakarta. All rights reserved.
+            </p>
 
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/50 px-2.5 py-1 font-medium text-neutral-700 backdrop-blur-md dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-neutral-200">
-              <Layers className="h-3 w-3 text-neutral-800 dark:text-white" />
-              Next.js
-            </span>
-            <span className="text-neutral-400">&bull;</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/50 px-2.5 py-1 font-medium text-neutral-700 backdrop-blur-md dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-neutral-200">
-              <CheckCircle2 className="h-3 w-3 text-[#30D158]" />
-              PostgreSQL + Prisma
-            </span>
-            <span className="text-neutral-400">&bull;</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/50 px-2.5 py-1 font-medium text-neutral-700 backdrop-blur-md dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-neutral-200">
-              <Cloud className="h-3 w-3 text-[#0A84FF]" />
-              Google Drive V3
-            </span>
+            <div className="flex flex-col items-center gap-2 text-center sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-3 sm:gap-y-1.5 lg:justify-end lg:text-right">
+              <span className="inline-flex items-start justify-center gap-1.5 leading-relaxed sm:items-center lg:justify-end">
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0A84FF] sm:mt-0 dark:text-blue-400" />
+                <span>
+                  Jl. Balai Rakyat, Kel. Utan Kayu Utara, Kec. Matraman, Jakarta Timur, DKI Jakarta
+                </span>
+              </span>
+
+              <span
+                className="hidden text-neutral-300 sm:inline dark:text-neutral-600"
+                aria-hidden="true"
+              >
+                &bull;
+              </span>
+
+              <a
+                href="https://www.smpn7jakarta.sch.id/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/60 px-2.5 py-1 font-medium text-neutral-700 backdrop-blur-md transition hover:border-[#0A84FF]/40 hover:text-[#0A84FF] dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-neutral-200 dark:hover:border-blue-400/40 dark:hover:text-blue-400"
+              >
+                <Globe className="h-3.5 w-3.5 shrink-0 text-[#0A84FF] dark:text-blue-400" />
+                <span>smpn7jakarta.sch.id</span>
+              </a>
+            </div>
           </div>
         </footer>
       </div>

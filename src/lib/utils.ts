@@ -34,6 +34,26 @@ export function formatDateID(
   return `${day} ${month} ${year}`;
 }
 
+export function formatRelativeTimeID(value: string | Date): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "-";
+
+  const diffMs = Date.now() - date.getTime();
+  if (diffMs < 60_000) return "Baru saja";
+
+  const diffMinutes = Math.floor(diffMs / 60_000);
+  if (diffMinutes < 60) return `${diffMinutes} menit lalu`;
+
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `${diffHours} jam lalu`;
+
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return "Kemarin";
+  if (diffDays < 7) return `${diffDays} hari lalu`;
+
+  return formatDateID(date);
+}
+
 export function toDateInputValue(
   value: string | Date | null | undefined
 ): string {

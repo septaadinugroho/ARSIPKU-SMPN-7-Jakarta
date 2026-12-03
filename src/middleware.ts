@@ -21,7 +21,8 @@ export async function middleware(request: NextRequest) {
   const isProtectedApi =
     pathname.startsWith("/api/archives") ||
     pathname.startsWith("/api/employees") ||
-    pathname.startsWith("/api/drive");
+    pathname.startsWith("/api/drive") ||
+    pathname.startsWith("/api/notifications");
 
   if (!token) {
     if (isProtectedApi) {

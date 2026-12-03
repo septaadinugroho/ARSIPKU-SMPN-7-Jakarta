@@ -56,3 +56,17 @@ model Archive {
   @@index([status])
   @@index([createdByEmail])
 }
+
+model ActivityLog {
+  id               String   @id @default(cuid())
+  action           String   // "UPLOAD" | "UPDATE"
+  archiveId        String
+  employeeName     String
+  documentCategory String
+  documentNumber   String?
+  performedByEmail String
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([archiveId])
+}

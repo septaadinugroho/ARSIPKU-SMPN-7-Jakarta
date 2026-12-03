@@ -1,6 +1,12 @@
+<<<<<<< HEAD
 # ARSIPKU — Arsip Kepegawaian & Tata Usaha (SMPN 7 Jakarta)
 
 Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan arsip dokumen kepegawaian & tata usaha internal **SMPN 7 Jakarta**, terintegrasi dengan **PostgreSQL (Supabase / Neon) + Prisma ORM**, **NextAuth Google OAuth2**, dan **Google Drive API**.
+=======
+# ARSIPKU - Arsip Kepegawaian & Tata Usaha (SMPN 7 Jakarta)
+
+Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan arsip dokumen kepegawaian internal **SMPN 7 Jakarta**, terintegrasi dengan **PostgreSQL (Supabase) + Prisma ORM**, **NextAuth Google OAuth2**, dan **Google Drive API**.
+>>>>>>> ea175dfb3861075dc21338b4ba21af488f2ba07a
 
 ## Fitur Utama
 
@@ -23,7 +29,7 @@ Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan ar
 ## Panduan Setup & Deployment
 
 ### 1. Siapkan Database PostgreSQL (Supabase / Neon)
-1. Buat project baru di [Supabase](https://supabase.com) atau [Neon](https://neon.tech).
+1. Buat project baru di [Supabase](https://supabase.com).
 2. Salin connection string untuk:
    - `DATABASE_URL` (pooled / pgbouncer URL untuk runtime Next.js di Vercel)
    - `DIRECT_URL` (direct URL untuk Prisma CLI `db push`)

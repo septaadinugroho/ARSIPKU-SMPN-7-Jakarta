@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { FileSource } from "@prisma/client";
 import { authOptions, isAdminUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { recordActivityLog } from "@/lib/activity-log";
 import { extractDriveFileId, getDrivePreviewUrl } from "@/lib/google-drive";
 import { canManageArchive } from "@/lib/utils";
 import { ARCHIVE_STATUS_OPTIONS, type ArchiveFormPayload } from "@/types";
@@ -126,7 +127,7 @@ export async function PUT(
         create: { nip, name, position, division },
       });
 
-      return tx.archive.update({
+      const updated = await tx.archive.update({
         where: { id },
         data: {
           employeeId: employee.id,
@@ -148,6 +149,19 @@ export async function PUT(
         },
         include: { employee: true },
       });
+
+      return updated;
+    });
+
+    await recordActivityLog({
+      action: "UPDATE",
+      archiveId: updatedArchive.id,
+      employeeName: name,
+      documentCategory: category,
+      documentNumber: docNumber,
+      performedByEmail: (userEmail || existing.createdByEmail || "admin")
+        .trim()
+        .toLowerCase(),
     });
 
     return NextResponse.json(updatedArchive);

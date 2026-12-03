@@ -25,38 +25,28 @@ function LoginCard() {
 
   return (
     <div className="liquid-glass relative z-10 w-full max-w-md overflow-hidden rounded-3xl">
-      {/* Mini macOS Window Title Bar */}
-      <div className="flex items-center justify-between border-b border-black/[0.06] bg-black/[0.02] px-6 py-3.5 dark:border-white/[0.08] dark:bg-white/[0.02]">
-        <div className="flex items-center gap-1.5">
-          <span className="traffic-dot border border-[#E0443E] bg-[#FF5F56]" />
-          <span className="traffic-dot border border-[#DEA123] bg-[#FFBD2E]" />
-          <span className="traffic-dot border border-[#1AAB29] bg-[#27C93F]" />
-        </div>
-        <span className="text-[11px] font-semibold tracking-wider uppercase text-neutral-500 dark:text-neutral-400">
-          Autentikasi Internal
-        </span>
-        <div className="w-10" />
-      </div>
-
       <div className="p-8">
-        {/* Brand Header */}
+        {/* Institutional Brand Header */}
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-black/10 bg-white/90 shadow-sm dark:border-white/15 dark:bg-white/95">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logo-smpn7.png"
-              alt="Logo Resmi SMPN 7 Jakarta"
-              className="w-full h-full object-contain p-1.5"
-            />
+          <div className="flex items-center justify-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-black/10 bg-white/95 shadow-sm dark:border-white/15">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo-smpn7.png"
+                alt="Logo Resmi SMPN 7 Jakarta"
+                className="h-full w-full object-contain p-1.5"
+              />
+            </div>
+            <span className="text-left text-sm font-black uppercase tracking-tight text-neutral-900 dark:text-white">
+              SMP NEGERI 7 JAKARTA
+            </span>
           </div>
-          <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-            SMPN 7 Jakarta &bull; HRIS
-          </div>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
-            Masuk ke ARSIPKU
+
+          <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-[#0A84FF] dark:text-blue-400">
+            ARSIPKU
           </h1>
           <p className="mt-1 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-            Arsip Kepegawaian &amp; Tata Usaha Terpadu
+            Arsip Kepegawaian &amp; Tata Usaha
           </p>
         </div>
 

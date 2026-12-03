@@ -99,3 +99,29 @@ export const DOCUMENT_CATEGORIES = [
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 
 export const DEFAULT_CATEGORIES: readonly string[] = DOCUMENT_CATEGORIES;
+
+
+export type NotificationType = "UPLOAD" | "UPDATE" | "EXPIRING";
+
+export interface AdminNotificationItem {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  timestamp: string;
+  archiveId: string;
+  employeeName: string;
+  documentCategory: string;
+  documentNumber: string | null;
+  performedByEmail: string | null;
+  daysRemaining: number | null;
+}
+
+export interface NotificationsResponse {
+  notifications: AdminNotificationItem[];
+  counts: {
+    total: number;
+    expiring: number;
+    activities: number;
+  };
+}
