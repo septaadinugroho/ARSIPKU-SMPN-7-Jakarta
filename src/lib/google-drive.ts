@@ -10,6 +10,118 @@ import type { DriveUploadResponse } from "@/types";
 
 export { extractDriveFileId, getDriveExternalUrl, getDrivePreviewUrl };
 
+interface GoogleApiErrorDetail {
+  reason?: string;
+  message?: string;
+}
+
+interface GoogleApiErrorShape {
+  code?: number;
+  status?: number;
+  message?: string;
+  errors?: GoogleApiErrorDetail[];
+  response?: {
+    status?: number;
+    data?: {
+      error?:
+        | string
+        | {
+            code?: number;
+            message?: string;
+            status?: string;
+            errors?: GoogleApiErrorDetail[];
+            details?: GoogleApiErrorDetail[];
+          };
+      error_description?: string;
+    };
+  };
+}
+
+const PERMISSION_SIGNALS = [
+  "insufficient_permission",
+  "insufficientpermissions",
+  "insufficient permission",
+  "access_token_scope_insufficient",
+  "insufficient authentication scopes",
+];
+
+function containsPermissionSignal(text?: string | null): boolean {
+  if (!text) return false;
+  const normalized = text.toLowerCase();
+  return PERMISSION_SIGNALS.some((signal) => normalized.includes(signal));
+}
+
+export function isDriveInsufficientPermissionError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return typeof error === "string" ? containsPermissionSignal(error) : false;
+  }
+
+  const err = error as GoogleApiErrorShape;
+  const messages: string[] = [];
+  const reasons: string[] = [];
+
+  if (typeof err.message === "string") {
+    messages.push(err.message);
+  }
+
+  if (Array.isArray(err.errors)) {
+    for (const item of err.errors) {
+      if (typeof item?.reason === "string") reasons.push(item.reason);
+      if (typeof item?.message === "string") messages.push(item.message);
+    }
+  }
+
+  const data = err.response?.data;
+  if (typeof data?.error_description === "string") {
+    messages.push(data.error_description);
+  }
+
+  if (typeof data?.error === "string") {
+    messages.push(data.error);
+  } else if (data?.error && typeof data.error === "object") {
+    if (typeof data.error.message === "string") messages.push(data.error.message);
+    if (typeof data.error.status === "string") reasons.push(data.error.status);
+
+    if (Array.isArray(data.error.errors)) {
+      for (const item of data.error.errors) {
+        if (typeof item?.reason === "string") reasons.push(item.reason);
+        if (typeof item?.message === "string") messages.push(item.message);
+      }
+    }
+
+    if (Array.isArray(data.error.details)) {
+      for (const item of data.error.details) {
+        if (typeof item?.reason === "string") reasons.push(item.reason);
+        if (typeof item?.message === "string") messages.push(item.message);
+      }
+    }
+  }
+
+  if (
+    reasons.some((reason) => containsPermissionSignal(reason)) ||
+    messages.some((msg) => containsPermissionSignal(msg))
+  ) {
+    return true;
+  }
+
+  const httpStatus =
+    err.response?.status ??
+    err.status ??
+    err.code ??
+    (typeof data?.error === "object" ? data.error.code : undefined);
+
+  if (httpStatus === 403) {
+    const combined = [...reasons, ...messages].join(" ").toLowerCase();
+    return (
+      combined.includes("scope") ||
+      combined.includes("permission") ||
+      combined.includes("insufficient")
+    );
+  }
+
+  return false;
+}
+
 interface UploadToDriveParams {
   file: File;
   customFileName?: string;

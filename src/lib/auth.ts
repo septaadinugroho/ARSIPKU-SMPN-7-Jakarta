@@ -3,6 +3,21 @@ import type { JWT } from "next-auth/jwt";
 import GoogleProvider from "next-auth/providers/google";
 import { prisma } from "@/lib/prisma";
 
+export const GOOGLE_DRIVE_SCOPE =
+  "https://www.googleapis.com/auth/drive.file";
+
+export function hasGoogleDriveScope(scope?: string | null): boolean {
+  if (!scope) return false;
+  const scopes = scope
+    .split(/\s+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return (
+    scopes.includes(GOOGLE_DRIVE_SCOPE) ||
+    scopes.includes("https://www.googleapis.com/auth/drive")
+  );
+}
+
 export function isAdminUser(email?: string | null): boolean {
   if (!email) return false;
   const normalizedEmail = email.trim().toLowerCase();
@@ -44,11 +59,19 @@ async function refreshGoogleAccessToken(token: JWT): Promise<JWT> {
       throw new Error(refreshed.error_description || "Refresh token failed");
     }
 
+    const nextScope =
+      typeof refreshed.scope === "string" ? refreshed.scope : token.scope;
+
     return {
       ...token,
       accessToken: refreshed.access_token,
       accessTokenExpires: Date.now() + Number(refreshed.expires_in ?? 3600) * 1000,
       refreshToken: refreshed.refresh_token ?? token.refreshToken,
+      scope: nextScope,
+      hasDrivePermission:
+        typeof refreshed.scope === "string"
+          ? hasGoogleDriveScope(refreshed.scope)
+          : token.hasDrivePermission,
       error: undefined,
     };
   } catch (error) {
@@ -116,6 +139,10 @@ export const authOptions: NextAuthOptions = {
 
     async jwt({ token, account }) {
       if (account) {
+        const grantedScope =
+          typeof account.scope === "string" ? account.scope : "";
+        const hasDrivePermission = hasGoogleDriveScope(grantedScope);
+
         return {
           ...token,
           accessToken: account.access_token,
@@ -123,6 +150,8 @@ export const authOptions: NextAuthOptions = {
           accessTokenExpires: account.expires_at
             ? account.expires_at * 1000
             : Date.now() + 3600 * 1000,
+          scope: grantedScope,
+          hasDrivePermission,
           error: undefined,
         };
       }
@@ -144,6 +173,12 @@ export const authOptions: NextAuthOptions = {
       }
       session.accessToken = token.accessToken;
       session.error = token.error;
+      session.hasDrivePermission =
+        typeof token.hasDrivePermission === "boolean"
+          ? token.hasDrivePermission
+          : Boolean(token.accessToken) &&
+            token.error !== "RefreshAccessTokenError" &&
+            token.error !== "MissingRefreshToken";
       return session;
     },
   },

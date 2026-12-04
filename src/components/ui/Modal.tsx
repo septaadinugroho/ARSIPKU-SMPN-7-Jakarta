@@ -8,6 +8,7 @@ interface ModalProps {
   onClose: () => void;
   children: React.ReactNode;
   maxWidthClassName?: string;
+  zIndexClassName?: string;
 }
 
 export function Modal({
@@ -15,6 +16,7 @@ export function Modal({
   onClose,
   children,
   maxWidthClassName = "max-w-2xl",
+  zIndexClassName = "z-50",
 }: ModalProps) {
   useEffect(() => {
     if (!isOpen) return;
@@ -39,7 +41,10 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+      className={cn(
+        "fixed inset-0 flex items-center justify-center p-4 sm:p-6",
+        zIndexClassName
+      )}
       role="dialog"
       aria-modal="true"
     >

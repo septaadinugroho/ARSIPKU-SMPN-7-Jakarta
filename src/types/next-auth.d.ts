@@ -5,6 +5,7 @@ declare module "next-auth" {
   interface Session {
     accessToken?: string;
     error?: string;
+    hasDrivePermission?: boolean;
     user: {
       id?: string;
       name?: string | null;
@@ -20,6 +21,8 @@ declare module "next-auth/jwt" {
     accessToken?: string;
     refreshToken?: string;
     accessTokenExpires?: number;
+    scope?: string;
+    hasDrivePermission?: boolean;
     error?: string;
   }
 }

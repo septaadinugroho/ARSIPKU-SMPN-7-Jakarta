@@ -17,6 +17,8 @@ import {
   TrendingUp,
   MapPin,
   Globe,
+  CloudOff,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { LiquidBackground } from "@/components/ui/LiquidBackground";
@@ -28,6 +30,11 @@ import { FilterBar } from "@/components/dashboard/FilterBar";
 import { ArchiveTable } from "@/components/dashboard/ArchiveTable";
 import { ArchivePreviewModal } from "@/components/dashboard/ArchivePreviewModal";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
+import {
+  DrivePermissionModal,
+  DRIVE_PERMISSION_MESSAGE,
+  requestGoogleDriveConsent,
+} from "@/components/dashboard/DrivePermissionModal";
 import { ArchiveForm } from "@/components/forms/ArchiveForm";
 import { canManageArchive, exportArchivesToExcel } from "@/lib/utils";
 import {
@@ -43,6 +50,7 @@ interface DashboardClientProps {
   initialEmployees: EmployeeDTO[];
   dbWarning?: string | null;
   isAdmin: boolean;
+  hasDrivePermission?: boolean;
   currentUserEmail: string | null;
   user: {
     name?: string | null;
@@ -56,6 +64,7 @@ export function DashboardClient({
   initialEmployees,
   dbWarning = null,
   isAdmin,
+  hasDrivePermission = true,
   currentUserEmail,
   user,
 }: DashboardClientProps) {
@@ -83,6 +92,26 @@ export function DashboardClient({
     useState<ArchiveWithEmployee | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
+
+  const [drivePermissionActive, setDrivePermissionActive] =
+    useState(hasDrivePermission);
+  const [isDrivePermissionModalOpen, setIsDrivePermissionModalOpen] =
+    useState(!hasDrivePermission);
+  const [isActivatingDrive, setIsActivatingDrive] = useState(false);
+
+  const handleActivateDrivePermission = async () => {
+    setIsActivatingDrive(true);
+    try {
+      await requestGoogleDriveConsent();
+    } catch {
+      setIsActivatingDrive(false);
+    }
+  };
+
+  const handleRequireDrivePermission = () => {
+    setDrivePermissionActive(false);
+    setIsDrivePermissionModalOpen(true);
+  };
 
   // Dynamic Bento Stats
   const stats = useMemo(() => {
@@ -388,6 +417,28 @@ export function DashboardClient({
             </div>
           )}
 
+          {!drivePermissionActive && (
+            <div className="liquid-glass flex flex-col justify-between gap-3 rounded-2xl border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-950 sm:flex-row sm:items-center dark:text-amber-100">
+              <div className="flex items-start gap-3">
+                <CloudOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div>
+                  <p className="font-semibold">Izin Google Drive Belum Aktif</p>
+                  <p className="mt-0.5 opacity-90">{DRIVE_PERMISSION_MESSAGE}</p>
+                </div>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                isLoading={isActivatingDrive}
+                leftIcon={<ShieldCheck className="h-3.5 w-3.5" />}
+                onClick={handleActivateDrivePermission}
+                className="shrink-0 self-start sm:self-center"
+              >
+                Aktifkan Izin Drive
+              </Button>
+            </div>
+          )}
+
           {/* Top Overview Bar */}
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
@@ -404,14 +455,25 @@ export function DashboardClient({
               </h1>
             </div>
 
-            <div className="liquid-glass flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-200">
-              <Cloud className="h-3.5 w-3.5 text-[#30D158]" />
-              <span>Google Drive Cloud Sync Aktif</span>
-              <span className="h-1 w-1 rounded-full bg-neutral-400" />
-              <span className="font-semibold tabular-nums text-neutral-900 dark:text-white">
-                {archives.length} Dokumen
-              </span>
-            </div>
+            {drivePermissionActive ? (
+              <div className="liquid-glass flex w-fit items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-200">
+                <Cloud className="h-3.5 w-3.5 text-[#30D158]" />
+                <span>Google Drive Cloud Sync Aktif</span>
+                <span className="h-1 w-1 rounded-full bg-neutral-400" />
+                <span className="font-semibold tabular-nums text-neutral-900 dark:text-white">
+                  {archives.length} Dokumen
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsDrivePermissionModalOpen(true)}
+                className="liquid-glass flex w-fit items-center gap-2 rounded-full border-amber-500/35 bg-amber-500/10 px-3.5 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-200 cursor-pointer"
+              >
+                <CloudOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                <span>Izin Google Drive Belum Aktif</span>
+              </button>
+            )}
           </div>
 
           {/* Liquid Glass Bento Metric Cards */}
@@ -627,6 +689,8 @@ export function DashboardClient({
         isOpen={isFormOpen}
         initialData={editingArchive}
         employees={employees}
+        hasDrivePermission={drivePermissionActive}
+        onRequireDrivePermission={handleRequireDrivePermission}
         onClose={() => setIsFormOpen(false)}
         onSuccess={handleFormSuccess}
       />
@@ -697,6 +761,12 @@ export function DashboardClient({
           </div>
         </div>
       </Modal>
+
+      {/* Modal Aktifkan Izin Google Drive */}
+      <DrivePermissionModal
+        isOpen={isDrivePermissionModalOpen}
+        onClose={() => setIsDrivePermissionModalOpen(false)}
+      />
     </div>
   );
 }

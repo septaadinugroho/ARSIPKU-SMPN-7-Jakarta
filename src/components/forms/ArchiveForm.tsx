@@ -8,11 +8,17 @@ import {
   CheckCircle2,
   UserCheck,
   ChevronDown,
+  CloudOff,
+  ShieldCheck,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import {
+  DRIVE_PERMISSION_MESSAGE,
+  requestGoogleDriveConsent,
+} from "@/components/dashboard/DrivePermissionModal";
 import {
   cn,
   extractDriveFileId,
@@ -37,6 +43,8 @@ interface ArchiveFormProps {
   isOpen: boolean;
   initialData?: ArchiveWithEmployee | null;
   employees: EmployeeDTO[];
+  hasDrivePermission?: boolean;
+  onRequireDrivePermission?: () => void;
   onClose: () => void;
   onSuccess: (saved: ArchiveWithEmployee, mode: "create" | "edit") => void;
 }
@@ -49,6 +57,8 @@ export function ArchiveForm({
   isOpen,
   initialData,
   employees,
+  hasDrivePermission = true,
+  onRequireDrivePermission,
   onClose,
   onSuccess,
 }: ArchiveFormProps) {
@@ -82,6 +92,7 @@ export function ArchiveForm({
 
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isActivatingDrive, setIsActivatingDrive] = useState(false);
   const [submitStepLabel, setSubmitStepLabel] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -226,6 +237,13 @@ export function ArchiveForm({
 
       if (fileSource === "LOCAL_UPLOAD") {
         if (selectedFile) {
+          if (!hasDrivePermission) {
+            setFormError(DRIVE_PERMISSION_MESSAGE);
+            showToast(DRIVE_PERMISSION_MESSAGE, "error");
+            onRequireDrivePermission?.();
+            return;
+          }
+
           setSubmitStepLabel("Mengunggah file ke Google Drive SMPN 7...");
           const uploadForm = new FormData();
           uploadForm.append("file", selectedFile);
@@ -238,10 +256,20 @@ export function ArchiveForm({
             body: uploadForm,
           });
           const uploadData = (await uploadRes.json()) as Partial<
-            DriveUploadResponse & { error: string }
+            DriveUploadResponse & { code?: string; error: string }
           >;
 
           if (!uploadRes.ok || !uploadData.driveFileId) {
+            const isPermissionError =
+              uploadData.code === "DRIVE_PERMISSION_REQUIRED" ||
+              uploadRes.status === 403 ||
+              /insufficient[_ ]?permission/i.test(uploadData.error ?? "");
+
+            if (isPermissionError) {
+              onRequireDrivePermission?.();
+              throw new Error(DRIVE_PERMISSION_MESSAGE);
+            }
+
             throw new Error(
               uploadData.error || "Gagal mengunggah berkas ke Google Drive."
             );
@@ -589,35 +617,65 @@ export function ArchiveForm({
             </div>
 
             {fileSource === "LOCAL_UPLOAD" ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
-                    onChange={handleFilePicked}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-black/15 bg-black/[0.02] px-3 text-xs font-medium text-neutral-600 transition-colors hover:border-[#0A84FF]/60 hover:bg-[#0A84FF]/5 hover:text-[#0A84FF] dark:border-white/15 dark:bg-white/[0.02] dark:text-neutral-300 dark:hover:border-[#0A84FF]/60 dark:hover:text-[#0A84FF] cursor-pointer"
-                  >
-                    <UploadCloud className="h-4 w-4 shrink-0 text-[#0A84FF]" />
-                    <span className="truncate">
-                      {selectedFile
-                        ? `${selectedFile.name} (${formatFileSize(selectedFile.size)})`
-                        : "Pilih file dari perangkat untuk Drive..."}
-                    </span>
-                  </button>
-                </div>
+              <div className="space-y-3">
+                {!hasDrivePermission && (
+                  <div className="flex flex-col justify-between gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-950 sm:flex-row sm:items-center dark:text-amber-100">
+                    <div className="flex items-start gap-2.5">
+                      <CloudOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <p className="leading-relaxed">
+                        {DRIVE_PERMISSION_MESSAGE}
+                      </p>
+                    </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      isLoading={isActivatingDrive}
+                      leftIcon={<ShieldCheck className="h-3.5 w-3.5" />}
+                      onClick={async () => {
+                        setIsActivatingDrive(true);
+                        try {
+                          await requestGoogleDriveConsent();
+                        } catch {
+                          setIsActivatingDrive(false);
+                        }
+                      }}
+                      className="shrink-0 self-start sm:self-center"
+                    >
+                      Aktifkan Izin Drive
+                    </Button>
+                  </div>
+                )}
 
-                <Input
-                  value={fileName}
-                  onChange={(e) => setFileName(e.target.value)}
-                  placeholder="Nama file (misal: SK_Budi.pdf)"
-                  aria-label="Nama file arsip"
-                />
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                      onChange={handleFilePicked}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-black/15 bg-black/[0.02] px-3 text-xs font-medium text-neutral-600 transition-colors hover:border-[#0A84FF]/60 hover:bg-[#0A84FF]/5 hover:text-[#0A84FF] dark:border-white/15 dark:bg-white/[0.02] dark:text-neutral-300 dark:hover:border-[#0A84FF]/60 dark:hover:text-[#0A84FF] cursor-pointer"
+                    >
+                      <UploadCloud className="h-4 w-4 shrink-0 text-[#0A84FF]" />
+                      <span className="truncate">
+                        {selectedFile
+                          ? `${selectedFile.name} (${formatFileSize(selectedFile.size)})`
+                          : "Pilih file dari perangkat untuk Drive..."}
+                      </span>
+                    </button>
+                  </div>
+
+                  <Input
+                    value={fileName}
+                    onChange={(e) => setFileName(e.target.value)}
+                    placeholder="Nama file (misal: SK_Budi.pdf)"
+                    aria-label="Nama file arsip"
+                  />
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

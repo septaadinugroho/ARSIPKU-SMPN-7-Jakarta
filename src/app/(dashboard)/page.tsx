@@ -106,6 +106,7 @@ export default async function DashboardPage() {
       initialEmployees={initialEmployees}
       dbWarning={dbWarning}
       isAdmin={isAdmin}
+      hasDrivePermission={session.hasDrivePermission !== false}
       currentUserEmail={currentUserEmail}
       user={{
         name: session.user?.name,

@@ -2,10 +2,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { getToken } from "next-auth/jwt";
 import { authOptions } from "@/lib/auth";
-import { uploadFileStreamToDrive } from "@/lib/google-drive";
+import {
+  isDriveInsufficientPermissionError,
+  uploadFileStreamToDrive,
+} from "@/lib/google-drive";
 
 export const runtime = "nodejs";
 
+const DRIVE_PERMISSION_ERROR_MESSAGE =
+  "Izin Google Drive belum aktif. Klik tombol di bawah untuk mengaktifkan izin agar bisa mengunggah berkas";
 const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
 const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
@@ -22,23 +27,31 @@ export async function POST(request: NextRequest) {
     secret: process.env.NEXTAUTH_SECRET,
   });
 
-  if (!session || !token?.accessToken) {
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (
+    !token?.accessToken ||
+    session.error === "RefreshAccessTokenError" ||
+    session.error === "MissingRefreshToken"
+  ) {
     return NextResponse.json(
       {
-        error:
-          "Token Google Drive tidak ditemukan di sesi Anda. Silakan keluar lalu login kembali dengan akun Google.",
+        code: "DRIVE_PERMISSION_REQUIRED",
+        error: DRIVE_PERMISSION_ERROR_MESSAGE,
       },
       { status: 401 }
     );
   }
 
-  if (session.error === "RefreshAccessTokenError") {
+  if (token.hasDrivePermission === false) {
     return NextResponse.json(
       {
-        error:
-          "Izin akses Google Drive kedaluwarsa. Silakan keluar lalu login kembali dengan Google.",
+        code: "DRIVE_PERMISSION_REQUIRED",
+        error: DRIVE_PERMISSION_ERROR_MESSAGE,
       },
-      { status: 401 }
+      { status: 403 }
     );
   }
 
@@ -89,6 +102,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(uploaded, { status: 201 });
   } catch (error) {
     console.error("Gagal mengunggah file ke Google Drive:", error);
+    if (isDriveInsufficientPermissionError(error)) {
+      return NextResponse.json(
+        {
+          code: "DRIVE_PERMISSION_REQUIRED",
+          error: DRIVE_PERMISSION_ERROR_MESSAGE,
+        },
+        { status: 403 }
+      );
+    }
     const message =
       error instanceof Error
         ? error.message
