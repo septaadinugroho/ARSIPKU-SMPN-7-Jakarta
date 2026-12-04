@@ -122,6 +122,134 @@ export function isDriveInsufficientPermissionError(error: unknown): boolean {
   return false;
 }
 
+interface DrivePublicPreviewParams {
+  fileId: string;
+  accessToken: string;
+  refreshToken?: string;
+}
+
+function createDriveClient(accessToken: string, refreshToken?: string) {
+  const oauth2Client = new google.auth.OAuth2(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET
+  );
+
+  oauth2Client.setCredentials({
+    access_token: accessToken,
+    refresh_token: refreshToken,
+  });
+
+  return google.drive({ version: "v3", auth: oauth2Client });
+}
+
+export async function ensureDrivePublicPreviewPermission({
+  fileId,
+  accessToken,
+  refreshToken,
+}: DrivePublicPreviewParams): Promise<void> {
+  if (process.env.GOOGLE_DRIVE_PUBLIC_PREVIEW !== "true") {
+    return;
+  }
+
+  try {
+    const drive = createDriveClient(accessToken, refreshToken);
+    await drive.permissions.create({
+      fileId,
+      requestBody: {
+        role: "reader",
+        type: "anyone",
+      },
+      supportsAllDrives: true,
+    });
+  } catch (permError) {
+    console.warn(
+      "Gagal mengatur izin publik preview Drive (file tetap berhasil diunggah):",
+      permError
+    );
+  }
+}
+
+interface ResumableUploadSessionParams {
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  accessToken: string;
+  origin?: string | null;
+}
+
+export async function createDriveResumableUploadSession({
+  fileName,
+  mimeType,
+  fileSize,
+  accessToken,
+  origin,
+}: ResumableUploadSessionParams): Promise<{ uploadUrl: string }> {
+  const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID?.trim();
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${accessToken}`,
+    "Content-Type": "application/json; charset=UTF-8",
+    "X-Upload-Content-Type": mimeType,
+    "X-Upload-Content-Length": String(fileSize),
+  };
+
+  if (origin) {
+    headers.Origin = origin;
+  }
+
+  const res = await fetch(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,size,webViewLink",
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        name: fileName,
+        parents: folderId ? [folderId] : undefined,
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    const rawText = await res.text();
+    let parsedData: unknown = rawText;
+    try {
+      parsedData = JSON.parse(rawText);
+    } catch {
+      // keep rawText when response is not JSON
+    }
+
+    const parsedObj =
+      parsedData && typeof parsedData === "object"
+        ? (parsedData as {
+            error?: string | { message?: string };
+            error_description?: string;
+          })
+        : null;
+
+    const message =
+      (typeof parsedObj?.error === "object" && parsedObj.error?.message) ||
+      (typeof parsedObj?.error === "string" && parsedObj.error) ||
+      parsedObj?.error_description ||
+      (typeof rawText === "string" && rawText.trim()) ||
+      `Gagal memulai sesi upload Google Drive (${res.status}).`;
+
+    const err = Object.assign(new Error(message), {
+      status: res.status,
+      response: {
+        status: res.status,
+        data: parsedObj ?? { error: rawText },
+      },
+    });
+    throw err;
+  }
+
+  const uploadUrl = res.headers.get("location");
+  if (!uploadUrl) {
+    throw new Error("Google Drive tidak mengembalikan URL sesi upload.");
+  }
+
+  return { uploadUrl };
+}
+
 interface UploadToDriveParams {
   file: File;
   customFileName?: string;
@@ -135,17 +263,7 @@ export async function uploadFileStreamToDrive({
   accessToken,
   refreshToken,
 }: UploadToDriveParams): Promise<DriveUploadResponse> {
-  const oauth2Client = new google.auth.OAuth2(
-    process.env.GOOGLE_CLIENT_ID,
-    process.env.GOOGLE_CLIENT_SECRET
-  );
-
-  oauth2Client.setCredentials({
-    access_token: accessToken,
-    refresh_token: refreshToken,
-  });
-
-  const drive = google.drive({ version: "v3", auth: oauth2Client });
+  const drive = createDriveClient(accessToken, refreshToken);
   const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID?.trim();
   const finalFileName = customFileName?.trim() || file.name;
 
@@ -170,23 +288,11 @@ export async function uploadFileStreamToDrive({
     throw new Error("Google Drive tidak mengembalikan File ID.");
   }
 
-  if (process.env.GOOGLE_DRIVE_PUBLIC_PREVIEW === "true") {
-    try {
-      await drive.permissions.create({
-        fileId: createdId,
-        requestBody: {
-          role: "reader",
-          type: "anyone",
-        },
-        supportsAllDrives: true,
-      });
-    } catch (permError) {
-      console.warn(
-        "Gagal mengatur izin publik preview Drive (file tetap berhasil diunggah):",
-        permError
-      );
-    }
-  }
+  await ensureDrivePublicPreviewPermission({
+    fileId: createdId,
+    accessToken,
+    refreshToken,
+  });
 
   return {
     driveFileId: createdId,

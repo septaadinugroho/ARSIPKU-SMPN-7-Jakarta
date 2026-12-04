@@ -20,6 +20,11 @@ import {
   requestGoogleDriveConsent,
 } from "@/components/dashboard/DrivePermissionModal";
 import {
+  VERCEL_SAFE_PROXY_UPLOAD_BYTES,
+  resolveUploadMimeType,
+  validateDriveUploadMeta,
+} from "@/lib/drive-upload";
+import {
   cn,
   extractDriveFileId,
   formatFileSize,
@@ -51,6 +56,16 @@ interface ArchiveFormProps {
 
 const selectClassName =
   "h-10 w-full appearance-none rounded-xl border border-black/10 bg-black/[0.03] pl-3.5 pr-9 text-sm text-[#1D1D1F] transition-all duration-150 focus:border-[#0A84FF] focus:bg-white/80 focus:outline-none focus:ring-2 focus:ring-[#0A84FF]/30 dark:border-white/10 dark:bg-white/[0.06] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-white/[0.09] dark:focus:ring-[#0A84FF]/35 cursor-pointer";
+
+async function parseJsonSafe<T>(res: Response): Promise<T | null> {
+  const raw = await res.text();
+  if (!raw.trim()) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
 
 export function ArchiveForm({
   mode,
@@ -190,6 +205,20 @@ export function ArchiveForm({
   const handleFilePicked = (event: React.ChangeEvent<HTMLInputElement>) => {
     const picked = event.target.files?.[0];
     if (!picked) return;
+
+    const validationError = validateDriveUploadMeta({
+      fileName: picked.name,
+      fileSize: picked.size,
+      mimeType: picked.type,
+    });
+    if (validationError) {
+      setFormError(validationError);
+      showToast(validationError, "error");
+      event.target.value = "";
+      return;
+    }
+
+    setFormError(null);
     setSelectedFile(picked);
     if (!fileName.trim()) {
       setFileName(picked.name);
@@ -244,26 +273,44 @@ export function ArchiveForm({
             return;
           }
 
-          setSubmitStepLabel("Mengunggah file ke Google Drive SMPN 7...");
-          const uploadForm = new FormData();
-          uploadForm.append("file", selectedFile);
-          if (fileName.trim()) {
-            uploadForm.append("customFileName", fileName.trim());
+          const validationError = validateDriveUploadMeta({
+            fileName: selectedFile.name,
+            fileSize: selectedFile.size,
+            mimeType: selectedFile.type,
+          });
+          if (validationError) {
+            throw new Error(validationError);
           }
 
-          const uploadRes = await fetch("/api/drive/upload", {
-            method: "POST",
-            body: uploadForm,
-          });
-          const uploadData = (await uploadRes.json()) as Partial<
-            DriveUploadResponse & { code?: string; error: string }
-          >;
+          const finalUploadName = fileName.trim() || selectedFile.name;
+          const mimeType = resolveUploadMimeType(
+            finalUploadName,
+            selectedFile.type
+          );
 
-          if (!uploadRes.ok || !uploadData.driveFileId) {
+          setSubmitStepLabel("Menyiapkan unggahan ke Google Drive...");
+          const sessionRes = await fetch("/api/drive/upload/session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fileName: finalUploadName,
+              fileSize: selectedFile.size,
+              mimeType,
+            }),
+          });
+          const sessionData = await parseJsonSafe<{
+            uploadUrl?: string;
+            fileName?: string;
+            mimeType?: string;
+            code?: string;
+            error?: string;
+          }>(sessionRes);
+
+          if (!sessionRes.ok || !sessionData?.uploadUrl) {
             const isPermissionError =
-              uploadData.code === "DRIVE_PERMISSION_REQUIRED" ||
-              uploadRes.status === 403 ||
-              /insufficient[_ ]?permission/i.test(uploadData.error ?? "");
+              sessionData?.code === "DRIVE_PERMISSION_REQUIRED" ||
+              sessionRes.status === 403 ||
+              /insufficient[_ ]?permission/i.test(sessionData?.error ?? "");
 
             if (isPermissionError) {
               onRequireDrivePermission?.();
@@ -271,14 +318,105 @@ export function ArchiveForm({
             }
 
             throw new Error(
-              uploadData.error || "Gagal mengunggah berkas ke Google Drive."
+              sessionData?.error ||
+                "Gagal menyiapkan sesi unggah ke Google Drive."
             );
           }
 
-          finalDriveFileId = uploadData.driveFileId;
-          finalDriveViewUrl = uploadData.driveViewUrl ?? null;
-          finalFileName = uploadData.fileName ?? selectedFile.name;
-          finalFileSize = uploadData.fileSize ?? selectedFile.size;
+          setSubmitStepLabel("Mengunggah file ke Google Drive SMPN 7...");
+
+          let directPutError: unknown = null;
+          let putRes: Response | null = null;
+          try {
+            putRes = await fetch(sessionData.uploadUrl, {
+              method: "PUT",
+              headers: {
+                "Content-Type": sessionData.mimeType || mimeType,
+              },
+              body: selectedFile,
+            });
+          } catch (err) {
+            directPutError = err;
+          }
+
+          if (putRes) {
+            const putData = await parseJsonSafe<{
+              id?: string;
+              name?: string;
+              size?: string | number;
+              error?: { message?: string };
+            }>(putRes);
+
+            if (!putRes.ok || !putData?.id) {
+              throw new Error(
+                putData?.error?.message ||
+                  "Gagal mengunggah berkas ke Google Drive."
+              );
+            }
+
+            try {
+              await fetch("/api/drive/upload/complete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ fileId: putData.id }),
+              });
+            } catch {
+              // Best-effort permission update; file is already uploaded.
+            }
+
+            finalDriveFileId = putData.id;
+            finalDriveViewUrl = getDrivePreviewUrl(putData.id);
+            finalFileName = putData.name || finalUploadName;
+            finalFileSize = Number(putData.size ?? selectedFile.size);
+          } else if (
+            directPutError instanceof TypeError &&
+            selectedFile.size <= VERCEL_SAFE_PROXY_UPLOAD_BYTES
+          ) {
+            const uploadForm = new FormData();
+            uploadForm.append("file", selectedFile);
+            if (fileName.trim()) {
+              uploadForm.append("customFileName", fileName.trim());
+            }
+
+            const uploadRes = await fetch("/api/drive/upload", {
+              method: "POST",
+              body: uploadForm,
+            });
+            if (uploadRes.status === 413) {
+              throw new Error(
+                "Ukuran file melebihi batas unggahan server (4,5 MB)."
+              );
+            }
+
+            const uploadData = await parseJsonSafe<
+              Partial<DriveUploadResponse & { code?: string; error: string }>
+            >(uploadRes);
+
+            if (!uploadRes.ok || !uploadData?.driveFileId) {
+              const isPermissionError =
+                uploadData?.code === "DRIVE_PERMISSION_REQUIRED" ||
+                uploadRes.status === 403 ||
+                /insufficient[_ ]?permission/i.test(uploadData?.error ?? "");
+
+              if (isPermissionError) {
+                onRequireDrivePermission?.();
+                throw new Error(DRIVE_PERMISSION_MESSAGE);
+              }
+
+              throw new Error(
+                uploadData?.error || "Gagal mengunggah berkas ke Google Drive."
+              );
+            }
+
+            finalDriveFileId = uploadData.driveFileId;
+            finalDriveViewUrl = uploadData.driveViewUrl ?? null;
+            finalFileName = uploadData.fileName ?? selectedFile.name;
+            finalFileSize = uploadData.fileSize ?? selectedFile.size;
+          } else {
+            throw new Error(
+              "Gagal mengunggah langsung ke Google Drive. Periksa koneksi internet Anda lalu coba lagi."
+            );
+          }
         }
       } else {
         if (driveInput.trim()) {
@@ -330,9 +468,11 @@ export function ArchiveForm({
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Gagal menyimpan data arsip.");
+      const data = await parseJsonSafe<ArchiveWithEmployee & { error?: string }>(
+        res
+      );
+      if (!res.ok || !data) {
+        throw new Error(data?.error || "Gagal menyimpan data arsip.");
       }
 
       showToast(
@@ -676,6 +816,9 @@ export function ArchiveForm({
                     aria-label="Nama file arsip"
                   />
                 </div>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                  Format: PDF, JPG, PNG, WEBP • Maks. 15 MB
+                </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

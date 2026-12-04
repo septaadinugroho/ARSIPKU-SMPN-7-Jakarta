@@ -3,22 +3,15 @@ import { getServerSession } from "next-auth";
 import { getToken } from "next-auth/jwt";
 import { authOptions } from "@/lib/auth";
 import {
+  DRIVE_PERMISSION_ERROR_MESSAGE,
+  validateDriveUploadMeta,
+} from "@/lib/drive-upload";
+import {
   isDriveInsufficientPermissionError,
   uploadFileStreamToDrive,
 } from "@/lib/google-drive";
 
 export const runtime = "nodejs";
-
-const DRIVE_PERMISSION_ERROR_MESSAGE =
-  "Izin Google Drive belum aktif. Klik tombol di bawah untuk mengaktifkan izin agar bisa mengunggah berkas";
-const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
-const ALLOWED_MIME_TYPES = new Set([
-  "application/pdf",
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-]);
 
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -67,28 +60,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (file.size <= 0) {
-      return NextResponse.json(
-        { error: "File yang dipilih kosong." },
-        { status: 400 }
-      );
-    }
-
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      return NextResponse.json(
-        { error: "Ukuran file melebihi batas maksimal 15 MB." },
-        { status: 400 }
-      );
-    }
-
-    if (file.type && !ALLOWED_MIME_TYPES.has(file.type)) {
-      return NextResponse.json(
-        {
-          error:
-            "Format file tidak didukung. Gunakan berkas PDF, JPG, PNG, atau WEBP.",
-        },
-        { status: 400 }
-      );
+    const resolvedFileName =
+      typeof customFileName === "string" && customFileName.trim()
+        ? customFileName.trim()
+        : file.name;
+    const validationError = validateDriveUploadMeta({
+      fileName: resolvedFileName,
+      fileSize: file.size,
+      mimeType: file.type,
+    });
+    if (validationError) {
+      return NextResponse.json({ error: validationError }, { status: 400 });
     }
 
     const uploaded = await uploadFileStreamToDrive({
