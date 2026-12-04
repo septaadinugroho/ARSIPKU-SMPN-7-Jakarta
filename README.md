@@ -1,14 +1,32 @@
-<<<<<<< HEAD
 # ARSIPKU — Arsip Kepegawaian & Tata Usaha (SMPN 7 Jakarta)
 
 Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan arsip dokumen kepegawaian & tata usaha internal **SMPN 7 Jakarta**, terintegrasi dengan **PostgreSQL (Supabase / Neon) + Prisma ORM**, **NextAuth Google OAuth2**, dan **Google Drive API**.
-=======
-# ARSIPKU - Arsip Kepegawaian & Tata Usaha (SMPN 7 Jakarta)
 
-Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan arsip dokumen kepegawaian internal **SMPN 7 Jakarta**, terintegrasi dengan **PostgreSQL (Supabase) + Prisma ORM**, **NextAuth Google OAuth2**, dan **Google Drive API**.
->>>>>>> ea175dfb3861075dc21338b4ba21af488f2ba07a
+---
 
-## Fitur Utama
+## 📌 Latar Belakang & Masalah yang Diselesaikan
+
+Pengelolaan arsip kepegawaian dan tata usaha sekolah negeri sering kali menghadapi tantangan administratif yang menghambat efisiensi operasional. **ARSIPKU** dikembangkan khusus untuk mengatasi berbagai kendala tersebut:
+
+1. **Penyimpanan Berkas Tersebar & Rentan Hilang (Silo Data)**
+   - *Masalah:* Dokumen penting (SK, Ijazah, Sertifikat Pendidik, KTP/NPWP, Kontrak Kerja) sering tersebar di penyimpanan lokal masing-masing guru/staf, flashdisk, atau lemari fisik yang rentan rusak dan tercecer.
+   - *Solusi:* Sentralisasi repositori digital berbasis cloud yang tersinkronisasi langsung dengan **Google Drive resmi sekolah** melalui API otomatis.
+
+2. **Kekhawatiran Keamanan Data & Privasi Dokumen Kepegawaian**
+   - *Masalah:* Akses file bersama yang terbuka berisiko menimbulkan insiden data sensitif pegawai diintip, diubah, atau dihapus oleh pihak lain atau pihak luar instansi.
+   - *Solusi:* Penerapan **Row-Level Security / Data Ownership**. Setiap pengguna hanya memiliki akses untuk melihat dan mengelola berkas yang diunggah oleh akunnya sendiri, sementara tim Tata Usaha / Admin memiliki kontrol penuh atas seluruh arsip instansi.
+
+3. **Keterlambatan Monitoring Masa Berlaku Dokumen (Kedaluwarsa)**
+   - *Masalah:* Berkas dinas seperti SK penugasan berkala, STR/sertifikasi, atau Kontrak Kerja (PKWT) sering terlewat masa perpanjangannya tanpa peringatan dini.
+   - *Solusi:* Fitur otomatisasi **Status Verifikasi & Notifikasi H-30**, di mana sistem mendeteksi dokumen yang mendekati kedaluwarsa (H-30 hari) atau sudah kedaluwarsa secara *real-time* di dashboard.
+
+4. **Kebutuhan Rekap & Pelaporan Dinas yang Memakan Waktu**
+   - *Masalah:* Penyusunan laporan berkas kepegawaian untuk audit dinas pendidikan atau pengawas biasanya memerlukan entri manual satu per satu dari tabel fisik.
+   - *Solusi:* Fitur **Ekspor Excel (`.xlsx`) Sekali Klik** yang menghasilkan rekap resmi terstandarisasi, lengkap dengan NIP terformat teks aman dan hyperlink langsung menuju berkas di Google Drive.
+
+---
+
+## 🚀 Fitur Utama
 
 - **Google OAuth2 + Role & Ownership (`ADMIN_EMAILS`)**: Admin Utama yang terdaftar di `ADMIN_EMAILS` dapat mengelola seluruh arsip, sedangkan user non-admin hanya dapat mengedit/menghapus arsip yang mereka buat sendiri (`createdByEmail`).
 - **Dashboard & Statistik Real-time**:
@@ -26,7 +44,7 @@ Aplikasi web monolith **Next.js (App Router) + TypeScript** untuk pengelolaan ar
 
 ---
 
-## Panduan Setup & Deployment
+## 🛠️ Panduan Setup & Deployment
 
 ### 1. Siapkan Database PostgreSQL (Supabase / Neon)
 1. Buat project baru di [Supabase](https://supabase.com).
@@ -65,9 +83,3 @@ npm run db:seed
 
 # 5. Jalankan development server
 npm run dev
-```
-
-### 5. Deploy ke Vercel
-1. Push repository ke GitHub/GitLab/Bitbucket dan import ke Vercel.
-2. Masukkan seluruh variabel dari `.env.example` ke **Project Settings > Environment Variables** di Vercel (ubah `NEXTAUTH_URL` menjadi URL domain Vercel Anda).
-3. Deploy — script `"build": "prisma generate && next build"` akan otomatis men-generate Prisma Client sebelum build Next.js.
