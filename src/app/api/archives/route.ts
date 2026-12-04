@@ -5,6 +5,7 @@ import { authOptions, isAdminUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { recordActivityLog } from "@/lib/activity-log";
 import { extractDriveFileId, getDrivePreviewUrl } from "@/lib/google-drive";
+import { sanitizeArchiveForViewer } from "@/lib/utils";
 import { ARCHIVE_STATUS_OPTIONS, type ArchiveFormPayload } from "@/types";
 
 export async function GET(request: NextRequest) {
@@ -24,34 +25,21 @@ export async function GET(request: NextRequest) {
 
     const where: Prisma.ArchiveWhereInput = {};
 
-    if (!isAdmin) {
-      where.createdByEmail = {
-        equals: userEmail,
-        mode: "insensitive",
-      };
-    }
-
     if (category && category !== "ALL") {
       where.category = category;
     }
 
-    if (isAdmin && division && division !== "ALL") {
+    if (division && division !== "ALL") {
       where.employee = { division };
     }
 
     if (search) {
-      where.OR = isAdmin
-        ? [
-            { docNumber: { contains: search, mode: "insensitive" } },
-            { employee: { name: { contains: search, mode: "insensitive" } } },
-            { employee: { nip: { contains: search, mode: "insensitive" } } },
-            { category: { contains: search, mode: "insensitive" } },
-          ]
-        : [
-            { docNumber: { contains: search, mode: "insensitive" } },
-            { category: { contains: search, mode: "insensitive" } },
-            { fileName: { contains: search, mode: "insensitive" } },
-          ];
+      where.OR = [
+        { docNumber: { contains: search, mode: "insensitive" } },
+        { employee: { name: { contains: search, mode: "insensitive" } } },
+        { employee: { nip: { contains: search, mode: "insensitive" } } },
+        { category: { contains: search, mode: "insensitive" } },
+      ];
     }
 
     const archives = await prisma.archive.findMany({
@@ -60,7 +48,14 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json(archives);
+    const sanitizedArchives = archives.map((item) =>
+      sanitizeArchiveForViewer(item, {
+        isAdmin,
+        currentUserEmail: userEmail,
+      })
+    );
+
+    return NextResponse.json(sanitizedArchives);
   } catch (error) {
     console.error("Gagal mengambil daftar arsip:", error);
     return NextResponse.json(
@@ -197,7 +192,10 @@ export async function POST(request: NextRequest) {
       performedByEmail: createdByEmail,
     });
 
-    return NextResponse.json(createdArchive, { status: 201 });
+    return NextResponse.json(
+      { ...createdArchive, isOwner: true },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Gagal menyimpan arsip baru:", error);
     return NextResponse.json(

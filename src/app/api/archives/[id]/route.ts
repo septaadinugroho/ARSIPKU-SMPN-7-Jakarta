@@ -5,10 +5,64 @@ import { authOptions, isAdminUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { recordActivityLog } from "@/lib/activity-log";
 import { extractDriveFileId, getDrivePreviewUrl } from "@/lib/google-drive";
-import { canManageArchive } from "@/lib/utils";
+import { canManageArchive, isArchiveOwner } from "@/lib/utils";
 import { ARCHIVE_STATUS_OPTIONS, type ArchiveFormPayload } from "@/types";
 
-export async function PUT(
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.email) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const { id } = await params;
+
+    const existing = await prisma.archive.findUnique({
+      where: { id },
+      include: { employee: true },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Data arsip tidak ditemukan." },
+        { status: 404 }
+      );
+    }
+
+    const userEmail = session.user.email;
+    const hasPermission = canManageArchive({
+      isAdmin: isAdminUser(userEmail),
+      currentUserEmail: userEmail,
+      createdByEmail: existing.createdByEmail,
+    });
+
+    if (!hasPermission) {
+      return NextResponse.json(
+        {
+          error:
+            "Akses ditolak: Anda hanya dapat melihat detail arsip milik Anda sendiri.",
+        },
+        { status: 403 }
+      );
+    }
+
+    return NextResponse.json({
+      ...existing,
+      isOwner: isArchiveOwner(userEmail, existing.createdByEmail),
+    });
+  } catch (error) {
+    console.error("Gagal mengambil detail arsip:", error);
+    return NextResponse.json(
+      { error: "Terjadi kesalahan saat mengambil detail arsip." },
+      { status: 500 }
+    );
+  }
+}
+
+async function handleUpdateArchive(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -165,7 +219,10 @@ export async function PUT(
         .toLowerCase(),
     });
 
-    return NextResponse.json(updatedArchive);
+    return NextResponse.json({
+      ...updatedArchive,
+      isOwner: isArchiveOwner(userEmail, existing.createdByEmail),
+    });
   } catch (error) {
     console.error("Gagal memperbarui data arsip:", error);
     return NextResponse.json(
@@ -173,6 +230,20 @@ export async function PUT(
       { status: 500 }
     );
   }
+}
+
+export async function PUT(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  return handleUpdateArchive(request, context);
+}
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  return handleUpdateArchive(request, context);
 }
 
 export async function DELETE(

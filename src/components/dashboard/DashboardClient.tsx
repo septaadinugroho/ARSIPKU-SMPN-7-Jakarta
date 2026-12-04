@@ -26,7 +26,7 @@ import { Modal } from "@/components/ui/Modal";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useToast } from "@/components/ui/Toast";
 import { StatsCard } from "@/components/dashboard/StatsCard";
-import { FilterBar } from "@/components/dashboard/FilterBar";
+import { FilterBar, type ArchiveOwnershipFilter } from "@/components/dashboard/FilterBar";
 import { ArchiveTable } from "@/components/dashboard/ArchiveTable";
 import { ArchivePreviewModal } from "@/components/dashboard/ArchivePreviewModal";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
@@ -36,7 +36,11 @@ import {
   requestGoogleDriveConsent,
 } from "@/components/dashboard/DrivePermissionModal";
 import { ArchiveForm } from "@/components/forms/ArchiveForm";
-import { canManageArchive, exportArchivesToExcel } from "@/lib/utils";
+import {
+  canManageArchive,
+  exportArchivesToExcel,
+  isArchiveOwner,
+} from "@/lib/utils";
 import {
   DOCUMENT_CATEGORIES,
   EMPLOYEE_DIVISIONS,
@@ -77,6 +81,8 @@ export function DashboardClient({
   const [search, setSearch] = useState("");
   const [division, setDivision] = useState("");
   const [category, setCategory] = useState("");
+  const [ownershipFilter, setOwnershipFilter] =
+    useState<ArchiveOwnershipFilter>("ALL");
 
   // Modal States
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -113,45 +119,39 @@ export function DashboardClient({
     setIsDrivePermissionModalOpen(true);
   };
 
-  // Dynamic Bento Stats
-  const stats = useMemo(() => {
-    const uniqueNips = new Set(archives.map((item) => item.employee.nip));
-    const verifiedCount = archives.filter(
-      (item) => item.status === "Terverifikasi"
-    ).length;
-    const pendingCount = archives.filter(
-      (item) => item.status === "Menunggu Verifikasi"
-    ).length;
-    const expiredCount = archives.filter(
-      (item) => item.status === "Kedaluwarsa"
-    ).length;
+  const checkCanAccessArchive = (archive: ArchiveWithEmployee) =>
+    isAdmin ||
+    Boolean(archive.isOwner) ||
+    canManageArchive({
+      isAdmin,
+      currentUserEmail,
+      createdByEmail: archive.createdByEmail,
+    });
 
-    return {
-      totalEmployees: uniqueNips.size,
-      totalArchives: archives.length,
-      verifiedCount,
-      pendingCount,
-      expiredCount,
-      followUpCount: pendingCount + expiredCount,
-    };
-  }, [archives]);
+  const myArchivesCount = useMemo(
+    () =>
+      archives.filter(
+        (item) =>
+          item.isOwner ?? isArchiveOwner(currentUserEmail, item.createdByEmail)
+      ).length,
+    [archives, currentUserEmail]
+  );
 
   const filteredArchives = useMemo(() => {
     const query = search.trim().toLowerCase();
     return archives.filter((item) => {
-      if (isAdmin && division && item.employee.division !== division) {
+      if (!isAdmin && ownershipFilter === "MINE") {
+        const isOwner =
+          item.isOwner ?? isArchiveOwner(currentUserEmail, item.createdByEmail);
+        if (!isOwner) return false;
+      }
+      if (division && item.employee.division !== division) {
         return false;
       }
       if (category && item.category !== category) {
         return false;
       }
       if (query) {
-        if (!isAdmin) {
-          const matchesDoc = item.docNumber.toLowerCase().includes(query);
-          const matchesCategory = item.category.toLowerCase().includes(query);
-          const matchesFile = (item.fileName ?? "").toLowerCase().includes(query);
-          return matchesDoc || matchesCategory || matchesFile;
-        }
         const matchesName = item.employee.name.toLowerCase().includes(query);
         const matchesNip = item.employee.nip.toLowerCase().includes(query);
         const matchesDoc = item.docNumber.toLowerCase().includes(query);
@@ -160,12 +160,46 @@ export function DashboardClient({
       }
       return true;
     });
-  }, [archives, isAdmin, search, division, category]);
+  }, [
+    archives,
+    isAdmin,
+    ownershipFilter,
+    currentUserEmail,
+    search,
+    division,
+    category,
+  ]);
+
+  // Dynamic Bento Stats (sinkron dengan data yang tampil di tabel)
+  const stats = useMemo(() => {
+    const uniqueNips = new Set(
+      filteredArchives.map((item) => item.employee.nip)
+    );
+    const verifiedCount = filteredArchives.filter(
+      (item) => item.status === "Terverifikasi"
+    ).length;
+    const pendingCount = filteredArchives.filter(
+      (item) => item.status === "Menunggu Verifikasi"
+    ).length;
+    const expiredCount = filteredArchives.filter(
+      (item) => item.status === "Kedaluwarsa"
+    ).length;
+
+    return {
+      totalEmployees: uniqueNips.size,
+      totalArchives: filteredArchives.length,
+      verifiedCount,
+      pendingCount,
+      expiredCount,
+      followUpCount: pendingCount + expiredCount,
+    };
+  }, [filteredArchives]);
 
   const handleResetFilters = () => {
     setSearch("");
     setDivision("");
     setCategory("");
+    setOwnershipFilter("ALL");
   };
 
   const handleOpenCreate = () => {
@@ -175,13 +209,7 @@ export function DashboardClient({
   };
 
   const handleOpenEdit = (archive: ArchiveWithEmployee) => {
-    if (
-      !canManageArchive({
-        isAdmin,
-        currentUserEmail,
-        createdByEmail: archive.createdByEmail,
-      })
-    ) {
+    if (!checkCanAccessArchive(archive)) {
       showToast(
         "Anda hanya dapat mengubah arsip yang Anda buat sendiri.",
         "error"
@@ -194,18 +222,19 @@ export function DashboardClient({
   };
 
   const handleOpenPreview = (archive: ArchiveWithEmployee) => {
+    if (!checkCanAccessArchive(archive)) {
+      showToast(
+        "Akses ditolak: Anda hanya dapat melihat arsip milik Anda sendiri.",
+        "error"
+      );
+      return;
+    }
     setPreviewArchive(archive);
     setIsPreviewOpen(true);
   };
 
   const handleOpenDelete = (archive: ArchiveWithEmployee) => {
-    if (
-      !canManageArchive({
-        isAdmin,
-        currentUserEmail,
-        createdByEmail: archive.createdByEmail,
-      })
-    ) {
+    if (!checkCanAccessArchive(archive)) {
       showToast(
         "Anda hanya dapat menghapus arsip yang Anda buat sendiri.",
         "error"
@@ -289,7 +318,10 @@ export function DashboardClient({
       return;
     }
     try {
-      await exportArchivesToExcel(filteredArchives);
+      await exportArchivesToExcel(filteredArchives, {
+        isAdmin,
+        currentUserEmail,
+      });
       showToast(
         `Berhasil mengekspor ${filteredArchives.length} data arsip ke file Excel (.xlsx).`,
         "success"
@@ -445,14 +477,20 @@ export function DashboardClient({
               <div className="mb-1 flex items-center gap-2">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[#30D158]" />
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                  {isAdmin ? "Pusat Data Pegawai" : "Arsip Pribadi Saya"}
+                  {isAdmin ? "Pusat Data Pegawai" : "Portal Arsip Pegawai"}
                 </span>
               </div>
               <h1 className="text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl dark:text-white">
-                {isAdmin
-                  ? "Repositori Dokumen Digital"
-                  : `Dokumen Kepegawaian ${userDisplayName}`}
+                Repositori Dokumen Digital
               </h1>
+              {!isAdmin && (
+                <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                  Masuk sebagai{" "}
+                  <span className="font-semibold text-neutral-700 dark:text-neutral-200">
+                    {userDisplayName}
+                  </span>
+                </p>
+              )}
             </div>
 
             {drivePermissionActive ? (
@@ -477,101 +515,59 @@ export function DashboardClient({
           </div>
 
           {/* Liquid Glass Bento Metric Cards */}
-          {isAdmin ? (
-            <section
-              aria-label="Ringkasan Statistik Arsip"
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
-            >
-              <StatsCard
-                title="Total Pegawai"
-                value={stats.totalEmployees}
-                subtitle="Data GTK & Tenaga Kependidikan"
-                icon={<Users className="h-4 w-4" />}
-                iconContainerClassName="bg-blue-500/10 text-blue-600 border-blue-500/20 dark:text-blue-400"
-                microPill={
-                  <>
-                    <TrendingUp className="h-3 w-3" />
-                    100% NIP
-                  </>
-                }
-                microPillClassName="text-emerald-600 dark:text-emerald-400 border-emerald-500/20 bg-emerald-500/10"
-              />
-              <StatsCard
-                title="Arsip Digital"
-                value={stats.totalArchives}
-                subtitle="Tersimpan di Google Drive SMPN 7"
-                icon={<Folders className="h-4 w-4" />}
-                iconContainerClassName="bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400"
-                microPill={
-                  <>
-                    <Cloud className="h-3 w-3" />
-                    Cloud Sync
-                  </>
-                }
-                microPillClassName="text-purple-600 dark:text-purple-400 border-purple-500/20 bg-purple-500/10"
-              />
-              <StatsCard
-                title="Terverifikasi"
-                value={stats.verifiedCount}
-                subtitle="Lulus verifikasi berkas resmi"
-                icon={<BadgeCheck className="h-4 w-4" />}
-                valueClassName="text-emerald-600 dark:text-emerald-400"
-                iconContainerClassName="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400"
-                microPill="Valid"
-                microPillClassName="text-emerald-700 dark:text-emerald-300 border-emerald-500/20 bg-emerald-500/10"
-              />
-              <StatsCard
-                title="Perlu Tindak Lanjut"
-                value={stats.followUpCount}
-                subtitle={`${stats.pendingCount} Menunggu, ${stats.expiredCount} Kedaluwarsa`}
-                icon={<Hourglass className="h-4 w-4" />}
-                valueClassName="text-amber-600 dark:text-amber-400"
-                iconContainerClassName="bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400"
-                microPill="Review"
-                microPillClassName="text-amber-700 dark:text-amber-300 border-amber-500/20 bg-amber-500/10"
-              />
-            </section>
-          ) : (
-            <section
-              aria-label="Ringkasan Statistik Arsip Saya"
-              className="grid grid-cols-1 gap-4 sm:grid-cols-3"
-            >
-              <StatsCard
-                title="Arsip Saya"
-                value={stats.totalArchives}
-                subtitle="Dokumen tersimpan milik akun Anda"
-                icon={<Folders className="h-4 w-4" />}
-                iconContainerClassName="bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400"
-                microPill={
-                  <>
-                    <Cloud className="h-3 w-3" />
-                    Cloud Sync
-                  </>
-                }
-                microPillClassName="text-purple-600 dark:text-purple-400 border-purple-500/20 bg-purple-500/10"
-              />
-              <StatsCard
-                title="Dokumen Terverifikasi"
-                value={stats.verifiedCount}
-                subtitle="Dokumen terverifikasi milik akun Anda"
-                icon={<BadgeCheck className="h-4 w-4" />}
-                valueClassName="text-emerald-600 dark:text-emerald-400"
-                iconContainerClassName="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400"
-                microPill="Valid"
-                microPillClassName="text-emerald-700 dark:text-emerald-300 border-emerald-500/20 bg-emerald-500/10"
-              />
-              <StatsCard
-                title="Perlu Tindak Lanjut"
-                value={stats.followUpCount}
-                subtitle={`${stats.pendingCount} Menunggu, ${stats.expiredCount} Kedaluwarsa`}
-                icon={<Hourglass className="h-4 w-4" />}
-                valueClassName="text-amber-600 dark:text-amber-400"
-                iconContainerClassName="bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400"
-                microPill="Review"
-                microPillClassName="text-amber-700 dark:text-amber-300 border-amber-500/20 bg-amber-500/10"
-              />
-            </section>
-          )}
+          <section
+            aria-label="Ringkasan Statistik Arsip"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <StatsCard
+              title="Total Pegawai"
+              value={stats.totalEmployees}
+              subtitle="Data GTK & Tenaga Kependidikan"
+              icon={<Users className="h-4 w-4" />}
+              iconContainerClassName="bg-blue-500/10 text-blue-600 border-blue-500/20 dark:text-blue-400"
+              microPill={
+                <>
+                  <TrendingUp className="h-3 w-3" />
+                  100% NIP
+                </>
+              }
+              microPillClassName="text-emerald-600 dark:text-emerald-400 border-emerald-500/20 bg-emerald-500/10"
+            />
+            <StatsCard
+              title="Arsip Digital"
+              value={stats.totalArchives}
+              subtitle="Tersimpan di Google Drive SMPN 7"
+              icon={<Folders className="h-4 w-4" />}
+              iconContainerClassName="bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400"
+              microPill={
+                <>
+                  <Cloud className="h-3 w-3" />
+                  Cloud Sync
+                </>
+              }
+              microPillClassName="text-purple-600 dark:text-purple-400 border-purple-500/20 bg-purple-500/10"
+            />
+            <StatsCard
+              title="Terverifikasi"
+              value={stats.verifiedCount}
+              subtitle="Lulus verifikasi berkas resmi"
+              icon={<BadgeCheck className="h-4 w-4" />}
+              valueClassName="text-emerald-600 dark:text-emerald-400"
+              iconContainerClassName="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400"
+              microPill="Valid"
+              microPillClassName="text-emerald-700 dark:text-emerald-300 border-emerald-500/20 bg-emerald-500/10"
+            />
+            <StatsCard
+              title="Perlu Tindak Lanjut"
+              value={stats.followUpCount}
+              subtitle={`${stats.pendingCount} Menunggu, ${stats.expiredCount} Kedaluwarsa`}
+              icon={<Hourglass className="h-4 w-4" />}
+              valueClassName="text-amber-600 dark:text-amber-400"
+              iconContainerClassName="bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400"
+              microPill="Review"
+              microPillClassName="text-amber-700 dark:text-amber-300 border-amber-500/20 bg-amber-500/10"
+            />
+          </section>
 
           {/* macOS Finder Toolbar */}
           <section aria-label="Pencarian dan Filter Arsip">
@@ -583,6 +579,10 @@ export function DashboardClient({
               onDivisionChange={setDivision}
               category={category}
               onCategoryChange={setCategory}
+              ownershipFilter={ownershipFilter}
+              onOwnershipFilterChange={setOwnershipFilter}
+              totalArchiveCount={archives.length}
+              myArchiveCount={myArchivesCount}
               divisions={EMPLOYEE_DIVISIONS}
               categories={DOCUMENT_CATEGORIES}
               onResetFilters={handleResetFilters}
@@ -599,7 +599,9 @@ export function DashboardClient({
                 Kelola &amp; Ekspor:
               </span>
               <span className="rounded-lg border border-black/[0.06] bg-black/[0.035] px-2.5 py-1 text-[11px] font-medium text-neutral-700 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-neutral-200">
-                {isAdmin ? "Arsip Digital SMPN 7 Jakarta" : "Arsip Pribadi Saya"}
+                {!isAdmin && ownershipFilter === "MINE"
+                  ? "Arsip Pribadi Saya"
+                  : "Arsip Digital SMPN 7 Jakarta"}
               </span>
               <span className="rounded-full bg-[#0A84FF]/10 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#0A84FF]">
                 {filteredArchives.length} berkas aktif
@@ -700,13 +702,7 @@ export function DashboardClient({
         archive={previewArchive}
         isOpen={isPreviewOpen}
         canManage={
-          previewArchive
-            ? canManageArchive({
-                isAdmin,
-                currentUserEmail,
-                createdByEmail: previewArchive.createdByEmail,
-              })
-            : false
+          previewArchive ? checkCanAccessArchive(previewArchive) : false
         }
         onClose={() => setIsPreviewOpen(false)}
         onEdit={(item) => handleOpenEdit(item)}

@@ -31,6 +31,7 @@ export interface ArchiveWithEmployee {
   fileSize: number | null;
   notes: string | null;
   createdByEmail: string | null;
+  isOwner?: boolean;
   createdAt: string;
   updatedAt: string;
 }

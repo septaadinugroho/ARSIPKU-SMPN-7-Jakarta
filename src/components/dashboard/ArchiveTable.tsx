@@ -1,10 +1,10 @@
 "use client";
 
 import React from "react";
-import { Eye, Pencil, Trash2, FolderOpen, Plus } from "lucide-react";
+import { Eye, Pencil, Trash2, FolderOpen, Plus, Lock } from "lucide-react";
 import { CategoryBadge, StatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { canManageArchive, formatDateID } from "@/lib/utils";
+import { canManageArchive, formatDateID, isArchiveOwner } from "@/lib/utils";
 import type { ArchiveWithEmployee } from "@/types";
 
 interface ArchiveTableProps {
@@ -38,7 +38,7 @@ export function ArchiveTable({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.05] bg-black/[0.015] px-6 py-4 dark:border-white/[0.08] dark:bg-white/[0.015]">
         <div className="flex items-center gap-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800 dark:text-neutral-200">
-            {isAdmin ? "Arsip Kepegawaian Aktif" : "Daftar Arsip Saya"}
+            Arsip Kepegawaian Aktif
           </h3>
           <span className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-neutral-700 dark:bg-white/10 dark:text-neutral-300">
             {archives.length} berkas
@@ -101,9 +101,7 @@ export function ArchiveTable({
               ? isAdmin
                 ? "Mulai tambahkan dokumen arsip pegawai SMPN 7 Jakarta melalui tombol Tambah Arsip."
                 : "Belum ada dokumen yang diunggah. Silakan klik + Tambah Arsip untuk mengunggah berkas Anda."
-              : isAdmin
-                ? "Coba sesuaikan kata kunci pencarian atau ganti filter divisi dan kategori."
-                : "Coba sesuaikan kata kunci pencarian atau ganti filter kategori dokumen."}
+              : "Coba sesuaikan kata kunci pencarian atau ganti filter divisi dan kategori."}
           </p>
           <div className="mt-5 flex items-center gap-2.5">
             {totalCount === 0 ? (
@@ -138,11 +136,17 @@ export function ArchiveTable({
             </thead>
             <tbody className="divide-y divide-black/[0.04] dark:divide-white/[0.06]">
               {archives.map((item) => {
-                const canManage = canManageArchive({
-                  isAdmin,
-                  currentUserEmail,
-                  createdByEmail: item.createdByEmail,
-                });
+                const isOwner =
+                  item.isOwner ??
+                  isArchiveOwner(currentUserEmail, item.createdByEmail);
+                const canManage =
+                  isAdmin ||
+                  isOwner ||
+                  canManageArchive({
+                    isAdmin,
+                    currentUserEmail,
+                    createdByEmail: item.createdByEmail,
+                  });
 
                 return (
                 <tr
@@ -151,14 +155,33 @@ export function ArchiveTable({
                 >
                   {/* Pegawai & NIP */}
                   <td className="px-6 py-3.5 align-top">
-                    <div className="font-semibold text-neutral-900 dark:text-neutral-100">
-                      {item.employee.name}
-                    </div>
-                    <div className="mt-0.5 font-mono text-[11px] tracking-tight tabular-nums text-neutral-400 dark:text-neutral-500">
-                      NIP:{" "}
-                      <span className="text-neutral-600 dark:text-neutral-300">
-                        {item.employee.nip}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                        {item.employee.name}
                       </span>
+                      {isOwner && (
+                        <span className="inline-flex items-center rounded-full border border-[#0A84FF]/25 bg-[#0A84FF]/10 px-2 py-0.5 text-[10px] font-semibold text-[#0A84FF] dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-blue-300">
+                          Milik Saya
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] tracking-tight tabular-nums text-neutral-400 dark:text-neutral-500">
+                      <span>NIP:</span>
+                      {canManage ? (
+                        <span className="text-neutral-600 dark:text-neutral-300">
+                          {item.employee.nip}
+                        </span>
+                      ) : (
+                        <span
+                          title="NIP disensor untuk privasi pemilik dokumen"
+                          className="inline-flex items-center gap-1 text-neutral-500 dark:text-neutral-400"
+                        >
+                          <span className="blur-[3px] select-none">
+                            {item.employee.nip}
+                          </span>
+                          <Lock className="h-3 w-3 shrink-0 text-neutral-400 dark:text-neutral-500" />
+                        </span>
+                      )}
                     </div>
                   </td>
 
@@ -175,8 +198,20 @@ export function ArchiveTable({
                   {/* Kategori & No. Dokumen */}
                   <td className="px-4 py-3.5 align-top">
                     <CategoryBadge category={item.category} />
-                    <div className="mt-1 font-mono text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">
-                      {item.docNumber}
+                    <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400">
+                      {canManage ? (
+                        <span>{item.docNumber}</span>
+                      ) : (
+                        <span
+                          title="Nomor dokumen disensor untuk privasi pemilik dokumen"
+                          className="inline-flex items-center gap-1"
+                        >
+                          <span className="blur-[3px] select-none">
+                            {item.docNumber}
+                          </span>
+                          <Lock className="h-3 w-3 shrink-0 text-neutral-400 dark:text-neutral-500" />
+                        </span>
+                      )}
                     </div>
                   </td>
 
@@ -199,36 +234,42 @@ export function ArchiveTable({
 
                   {/* Aksi */}
                   <td className="px-6 py-3.5 align-middle text-right">
-                    <div className="inline-flex items-center gap-1.5 opacity-85 transition group-hover:opacity-100">
-                      <button
-                        type="button"
-                        onClick={() => onPreview(item)}
-                        title="Lihat Detail & Pratinjau Dokumen"
-                        className="flex h-8 w-8 items-center justify-center rounded-xl bg-black/[0.03] text-neutral-600 transition hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.06] dark:text-neutral-300 dark:hover:bg-white/15 cursor-pointer"
+                    {canManage ? (
+                      <div className="inline-flex items-center gap-1.5 opacity-85 transition group-hover:opacity-100">
+                        <button
+                          type="button"
+                          onClick={() => onPreview(item)}
+                          title="Lihat Detail & Pratinjau Dokumen"
+                          className="flex h-8 w-8 items-center justify-center rounded-xl bg-black/[0.03] text-neutral-600 transition hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.06] dark:text-neutral-300 dark:hover:bg-white/15 cursor-pointer"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onEdit(item)}
+                          title="Edit Data Arsip"
+                          className="flex h-8 w-8 items-center justify-center rounded-xl bg-black/[0.03] text-neutral-600 transition hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.06] dark:text-neutral-300 dark:hover:bg-white/15 cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDelete(item)}
+                          title="Hapus Data Arsip"
+                          className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 transition hover:bg-rose-500/20 active:scale-95 dark:text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span
+                        title="Hanya pemilik dokumen atau Admin yang dapat mengakses"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.06] bg-black/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-neutral-400 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-neutral-500"
                       >
-                        <Eye className="h-4 w-4" />
-                      </button>
-                      {canManage && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onEdit(item)}
-                            title="Edit Data Arsip"
-                            className="flex h-8 w-8 items-center justify-center rounded-xl bg-black/[0.03] text-neutral-600 transition hover:bg-black/[0.08] active:scale-95 dark:bg-white/[0.06] dark:text-neutral-300 dark:hover:bg-white/15 cursor-pointer"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDelete(item)}
-                            title="Hapus Data Arsip"
-                            className="flex h-8 w-8 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 transition hover:bg-rose-500/20 active:scale-95 dark:text-rose-400 cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </>
-                      )}
-                    </div>
+                        <Lock className="h-3 w-3" />
+                        <span>Terkunci</span>
+                      </span>
+                    )}
                   </td>
                 </tr>
                 );

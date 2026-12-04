@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions, isAdminUser } from "@/lib/auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
@@ -9,23 +9,8 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userEmail = session.user.email.trim().toLowerCase();
-  const isAdmin = isAdminUser(userEmail);
-
   try {
     const employees = await prisma.employee.findMany({
-      where: isAdmin
-        ? undefined
-        : {
-            archives: {
-              some: {
-                createdByEmail: {
-                  equals: userEmail,
-                  mode: "insensitive",
-                },
-              },
-            },
-          },
       orderBy: { name: "asc" },
     });
     return NextResponse.json(employees);

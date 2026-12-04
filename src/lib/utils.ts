@@ -104,23 +104,108 @@ export function getDriveExternalUrl(fileId: string): string {
   return `https://drive.google.com/file/d/${fileId}/view`;
 }
 
+export function isArchiveOwner(
+  currentUserEmail?: string | null,
+  createdByEmail?: string | null
+): boolean {
+  if (!currentUserEmail || !createdByEmail) return false;
+  return (
+    currentUserEmail.trim().toLowerCase() ===
+    createdByEmail.trim().toLowerCase()
+  );
+}
+
 export function canManageArchive(params: {
   isAdmin: boolean;
   currentUserEmail?: string | null;
   createdByEmail?: string | null;
 }): boolean {
   if (params.isAdmin) return true;
-  if (!params.currentUserEmail || !params.createdByEmail) return false;
-  return (
-    params.currentUserEmail.trim().toLowerCase() ===
-    params.createdByEmail.trim().toLowerCase()
+  return isArchiveOwner(params.currentUserEmail, params.createdByEmail);
+}
+
+export function maskNip(nip?: string | null): string {
+  const value = (nip ?? "").trim();
+  if (!value) return "******";
+  if (value.length <= 6) {
+    return `${value.slice(0, Math.min(2, value.length))}****`;
+  }
+  return `${value.slice(0, 6)}${"*".repeat(value.length - 6)}`;
+}
+
+export function maskDocNumber(docNumber?: string | null): string {
+  const value = (docNumber ?? "").trim();
+  if (!value) return "******";
+  const slashIndex = value.indexOf("/");
+  if (slashIndex > 0 && slashIndex <= 6) {
+    return `${value.slice(0, slashIndex + 1)}******`;
+  }
+  const visibleCount = Math.min(2, Math.max(1, value.length - 1));
+  return `${value.slice(0, visibleCount)}******`;
+}
+
+export function sanitizeArchiveForViewer<
+  T extends {
+    docNumber: string;
+    employee: {
+      nip: string;
+    };
+    createdByEmail?: string | null;
+    driveFileId?: string | null;
+    driveViewUrl?: string | null;
+    fileName?: string | null;
+    fileSize?: number | null;
+  },
+>(
+  archive: T,
+  params: {
+    isAdmin: boolean;
+    currentUserEmail?: string | null;
+  }
+): T & { isOwner: boolean } {
+  const isOwner = isArchiveOwner(
+    params.currentUserEmail,
+    archive.createdByEmail
   );
+
+  if (params.isAdmin || isOwner) {
+    return {
+      ...archive,
+      isOwner,
+    };
+  }
+
+  return {
+    ...archive,
+    docNumber: maskDocNumber(archive.docNumber),
+    employee: {
+      ...archive.employee,
+      nip: maskNip(archive.employee.nip),
+    },
+    isOwner: false,
+    driveFileId: null,
+    driveViewUrl: null,
+    fileName: null,
+    fileSize: null,
+    createdByEmail: null,
+  };
 }
 
 export async function exportArchivesToExcel(
-  archives: ArchiveWithEmployee[]
+  archives: ArchiveWithEmployee[],
+  options?: {
+    isAdmin?: boolean;
+    currentUserEmail?: string | null;
+  }
 ): Promise<void> {
   const XLSX = await import("xlsx");
+  const isAdmin = Boolean(options?.isAdmin);
+  const currentUserEmail = options?.currentUserEmail ?? null;
+
+  const canExportDriveLink = (item: ArchiveWithEmployee) =>
+    isAdmin ||
+    Boolean(item.isOwner) ||
+    isArchiveOwner(currentUserEmail, item.createdByEmail);
 
   const headers = [
     "No",
@@ -141,18 +226,26 @@ export async function exportArchivesToExcel(
       ? "Seumur Hidup"
       : formatDateID(item.expiryDate);
 
-    const driveLink =
-      item.driveViewUrl ||
-      (item.driveFileId ? getDrivePreviewUrl(item.driveFileId) : "-");
+    const allowedLink = canExportDriveLink(item);
+    const nipValue = allowedLink
+      ? String(item.employee.nip)
+      : maskNip(item.employee.nip);
+    const docNumberValue = allowedLink
+      ? item.docNumber
+      : maskDocNumber(item.docNumber);
+    const driveLink = allowedLink
+      ? item.driveViewUrl ||
+        (item.driveFileId ? getDrivePreviewUrl(item.driveFileId) : "-")
+      : "Terkunci (Hanya Pemilik)";
 
     return [
       idx + 1,
       item.employee.name,
-      String(item.employee.nip),
+      nipValue,
       item.employee.position,
       item.employee.division,
       item.category,
-      item.docNumber,
+      docNumberValue,
       formatDateID(item.issueDate),
       expiryLabel,
       item.status,
@@ -164,15 +257,20 @@ export async function exportArchivesToExcel(
   const worksheet = XLSX.utils.aoa_to_sheet(worksheetData);
 
   // Paksa kolom NIP (kolom ke-3 / index 2) bertipe string/teks agar 18 digit tidak menjadi scientific notation
-  // dan tambahkan hyperlink klik pada kolom Link Dokumen (index 10) jika tersedia URL
+  // dan tambahkan hyperlink klik pada kolom Link Dokumen (index 10) jika tersedia URL & berhak akses
   archives.forEach((item, idx) => {
     const rowIndex = idx + 1;
     const nipAddress = XLSX.utils.encode_cell({ r: rowIndex, c: 2 });
+    const allowedLink = canExportDriveLink(item);
     worksheet[nipAddress] = {
       t: "s",
-      v: String(item.employee.nip),
+      v: allowedLink
+        ? String(item.employee.nip)
+        : maskNip(item.employee.nip),
       z: "@",
     };
+
+    if (!allowedLink) return;
 
     const driveLink =
       item.driveViewUrl ||
