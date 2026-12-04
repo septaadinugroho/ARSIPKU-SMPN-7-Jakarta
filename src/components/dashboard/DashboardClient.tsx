@@ -110,21 +110,28 @@ export function DashboardClient({
   const filteredArchives = useMemo(() => {
     const query = search.trim().toLowerCase();
     return archives.filter((item) => {
-      if (division && item.employee.division !== division) {
+      if (isAdmin && division && item.employee.division !== division) {
         return false;
       }
       if (category && item.category !== category) {
         return false;
       }
       if (query) {
+        if (!isAdmin) {
+          const matchesDoc = item.docNumber.toLowerCase().includes(query);
+          const matchesCategory = item.category.toLowerCase().includes(query);
+          const matchesFile = (item.fileName ?? "").toLowerCase().includes(query);
+          return matchesDoc || matchesCategory || matchesFile;
+        }
         const matchesName = item.employee.name.toLowerCase().includes(query);
         const matchesNip = item.employee.nip.toLowerCase().includes(query);
         const matchesDoc = item.docNumber.toLowerCase().includes(query);
-        return matchesName || matchesNip || matchesDoc;
+        const matchesCategory = item.category.toLowerCase().includes(query);
+        return matchesName || matchesNip || matchesDoc || matchesCategory;
       }
       return true;
     });
-  }, [archives, search, division, category]);
+  }, [archives, isAdmin, search, division, category]);
 
   const handleResetFilters = () => {
     setSearch("");
@@ -160,6 +167,23 @@ export function DashboardClient({
   const handleOpenPreview = (archive: ArchiveWithEmployee) => {
     setPreviewArchive(archive);
     setIsPreviewOpen(true);
+  };
+
+  const handleOpenDelete = (archive: ArchiveWithEmployee) => {
+    if (
+      !canManageArchive({
+        isAdmin,
+        currentUserEmail,
+        createdByEmail: archive.createdByEmail,
+      })
+    ) {
+      showToast(
+        "Anda hanya dapat menghapus arsip yang Anda buat sendiri.",
+        "error"
+      );
+      return;
+    }
+    setDeletingArchive(archive);
   };
 
   const handleFormSuccess = (
@@ -254,6 +278,11 @@ export function DashboardClient({
   const userInitial = (user.name || user.email || "S")
     .charAt(0)
     .toUpperCase();
+
+  const userDisplayName =
+    user.name?.trim() ||
+    (user.email ? user.email.split("@")[0]?.trim() : "") ||
+    "Pengguna";
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-x-hidden">
@@ -365,11 +394,13 @@ export function DashboardClient({
               <div className="mb-1 flex items-center gap-2">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[#30D158]" />
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                  Pusat Data Pegawai
+                  {isAdmin ? "Pusat Data Pegawai" : "Arsip Pribadi Saya"}
                 </span>
               </div>
               <h1 className="text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl dark:text-white">
-                Repositori Dokumen Digital
+                {isAdmin
+                  ? "Repositori Dokumen Digital"
+                  : `Dokumen Kepegawaian ${userDisplayName}`}
               </h1>
             </div>
 
@@ -383,64 +414,107 @@ export function DashboardClient({
             </div>
           </div>
 
-          {/* 4 Liquid Glass Bento Metric Cards */}
-          <section
-            aria-label="Ringkasan Statistik Arsip"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            <StatsCard
-              title="Total Pegawai"
-              value={stats.totalEmployees}
-              subtitle="Data GTK & Tenaga Kependidikan"
-              icon={<Users className="h-4 w-4" />}
-              iconContainerClassName="bg-blue-500/10 text-blue-600 border-blue-500/20 dark:text-blue-400"
-              microPill={
-                <>
-                  <TrendingUp className="h-3 w-3" />
-                  100% NIP
-                </>
-              }
-              microPillClassName="text-emerald-600 dark:text-emerald-400 border-emerald-500/20 bg-emerald-500/10"
-            />
-            <StatsCard
-              title="Arsip Digital"
-              value={stats.totalArchives}
-              subtitle="Tersimpan di Google Drive SMPN 7"
-              icon={<Folders className="h-4 w-4" />}
-              iconContainerClassName="bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400"
-              microPill={
-                <>
-                  <Cloud className="h-3 w-3" />
-                  Cloud Sync
-                </>
-              }
-              microPillClassName="text-purple-600 dark:text-purple-400 border-purple-500/20 bg-purple-500/10"
-            />
-            <StatsCard
-              title="Terverifikasi"
-              value={stats.verifiedCount}
-              subtitle="Lulus verifikasi berkas resmi"
-              icon={<BadgeCheck className="h-4 w-4" />}
-              valueClassName="text-emerald-600 dark:text-emerald-400"
-              iconContainerClassName="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400"
-              microPill="Valid"
-              microPillClassName="text-emerald-700 dark:text-emerald-300 border-emerald-500/20 bg-emerald-500/10"
-            />
-            <StatsCard
-              title="Perlu Tindak Lanjut"
-              value={stats.followUpCount}
-              subtitle={`${stats.pendingCount} Menunggu, ${stats.expiredCount} Kedaluwarsa`}
-              icon={<Hourglass className="h-4 w-4" />}
-              valueClassName="text-amber-600 dark:text-amber-400"
-              iconContainerClassName="bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400"
-              microPill="Review"
-              microPillClassName="text-amber-700 dark:text-amber-300 border-amber-500/20 bg-amber-500/10"
-            />
-          </section>
+          {/* Liquid Glass Bento Metric Cards */}
+          {isAdmin ? (
+            <section
+              aria-label="Ringkasan Statistik Arsip"
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              <StatsCard
+                title="Total Pegawai"
+                value={stats.totalEmployees}
+                subtitle="Data GTK & Tenaga Kependidikan"
+                icon={<Users className="h-4 w-4" />}
+                iconContainerClassName="bg-blue-500/10 text-blue-600 border-blue-500/20 dark:text-blue-400"
+                microPill={
+                  <>
+                    <TrendingUp className="h-3 w-3" />
+                    100% NIP
+                  </>
+                }
+                microPillClassName="text-emerald-600 dark:text-emerald-400 border-emerald-500/20 bg-emerald-500/10"
+              />
+              <StatsCard
+                title="Arsip Digital"
+                value={stats.totalArchives}
+                subtitle="Tersimpan di Google Drive SMPN 7"
+                icon={<Folders className="h-4 w-4" />}
+                iconContainerClassName="bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400"
+                microPill={
+                  <>
+                    <Cloud className="h-3 w-3" />
+                    Cloud Sync
+                  </>
+                }
+                microPillClassName="text-purple-600 dark:text-purple-400 border-purple-500/20 bg-purple-500/10"
+              />
+              <StatsCard
+                title="Terverifikasi"
+                value={stats.verifiedCount}
+                subtitle="Lulus verifikasi berkas resmi"
+                icon={<BadgeCheck className="h-4 w-4" />}
+                valueClassName="text-emerald-600 dark:text-emerald-400"
+                iconContainerClassName="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400"
+                microPill="Valid"
+                microPillClassName="text-emerald-700 dark:text-emerald-300 border-emerald-500/20 bg-emerald-500/10"
+              />
+              <StatsCard
+                title="Perlu Tindak Lanjut"
+                value={stats.followUpCount}
+                subtitle={`${stats.pendingCount} Menunggu, ${stats.expiredCount} Kedaluwarsa`}
+                icon={<Hourglass className="h-4 w-4" />}
+                valueClassName="text-amber-600 dark:text-amber-400"
+                iconContainerClassName="bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400"
+                microPill="Review"
+                microPillClassName="text-amber-700 dark:text-amber-300 border-amber-500/20 bg-amber-500/10"
+              />
+            </section>
+          ) : (
+            <section
+              aria-label="Ringkasan Statistik Arsip Saya"
+              className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+            >
+              <StatsCard
+                title="Arsip Saya"
+                value={stats.totalArchives}
+                subtitle="Dokumen tersimpan milik akun Anda"
+                icon={<Folders className="h-4 w-4" />}
+                iconContainerClassName="bg-purple-500/10 text-purple-600 border-purple-500/20 dark:text-purple-400"
+                microPill={
+                  <>
+                    <Cloud className="h-3 w-3" />
+                    Cloud Sync
+                  </>
+                }
+                microPillClassName="text-purple-600 dark:text-purple-400 border-purple-500/20 bg-purple-500/10"
+              />
+              <StatsCard
+                title="Dokumen Terverifikasi"
+                value={stats.verifiedCount}
+                subtitle="Dokumen terverifikasi milik akun Anda"
+                icon={<BadgeCheck className="h-4 w-4" />}
+                valueClassName="text-emerald-600 dark:text-emerald-400"
+                iconContainerClassName="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400"
+                microPill="Valid"
+                microPillClassName="text-emerald-700 dark:text-emerald-300 border-emerald-500/20 bg-emerald-500/10"
+              />
+              <StatsCard
+                title="Perlu Tindak Lanjut"
+                value={stats.followUpCount}
+                subtitle={`${stats.pendingCount} Menunggu, ${stats.expiredCount} Kedaluwarsa`}
+                icon={<Hourglass className="h-4 w-4" />}
+                valueClassName="text-amber-600 dark:text-amber-400"
+                iconContainerClassName="bg-amber-500/10 text-amber-600 border-amber-500/20 dark:text-amber-400"
+                microPill="Review"
+                microPillClassName="text-amber-700 dark:text-amber-300 border-amber-500/20 bg-amber-500/10"
+              />
+            </section>
+          )}
 
           {/* macOS Finder Toolbar */}
           <section aria-label="Pencarian dan Filter Arsip">
             <FilterBar
+              isAdmin={isAdmin}
               search={search}
               onSearchChange={setSearch}
               division={division}
@@ -463,7 +537,7 @@ export function DashboardClient({
                 Kelola &amp; Ekspor:
               </span>
               <span className="rounded-lg border border-black/[0.06] bg-black/[0.035] px-2.5 py-1 text-[11px] font-medium text-neutral-700 dark:border-white/[0.08] dark:bg-white/[0.05] dark:text-neutral-200">
-                Arsip Digital SMPN 7 Jakarta
+                {isAdmin ? "Arsip Digital SMPN 7 Jakarta" : "Arsip Pribadi Saya"}
               </span>
               <span className="rounded-full bg-[#0A84FF]/10 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#0A84FF]">
                 {filteredArchives.length} berkas aktif
@@ -500,7 +574,7 @@ export function DashboardClient({
               currentUserEmail={currentUserEmail}
               onPreview={handleOpenPreview}
               onEdit={handleOpenEdit}
-              onDelete={(item) => setDeletingArchive(item)}
+              onDelete={handleOpenDelete}
               onAddNew={handleOpenCreate}
               onResetFilters={handleResetFilters}
             />

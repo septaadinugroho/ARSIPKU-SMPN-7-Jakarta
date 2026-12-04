@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getServerSession } from "next-auth";
 import { FileSource, type Prisma } from "@prisma/client";
-import { authOptions } from "@/lib/auth";
+import { authOptions, isAdminUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { recordActivityLog } from "@/lib/activity-log";
 import { extractDriveFileId, getDrivePreviewUrl } from "@/lib/google-drive";
@@ -9,9 +9,12 @@ import { ARCHIVE_STATUS_OPTIONS, type ArchiveFormPayload } from "@/types";
 
 export async function GET(request: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const userEmail = session.user.email.trim().toLowerCase();
+  const isAdmin = isAdminUser(userEmail);
 
   try {
     const { searchParams } = new URL(request.url);
@@ -21,20 +24,34 @@ export async function GET(request: NextRequest) {
 
     const where: Prisma.ArchiveWhereInput = {};
 
+    if (!isAdmin) {
+      where.createdByEmail = {
+        equals: userEmail,
+        mode: "insensitive",
+      };
+    }
+
     if (category && category !== "ALL") {
       where.category = category;
     }
 
-    if (division && division !== "ALL") {
+    if (isAdmin && division && division !== "ALL") {
       where.employee = { division };
     }
 
     if (search) {
-      where.OR = [
-        { docNumber: { contains: search, mode: "insensitive" } },
-        { employee: { name: { contains: search, mode: "insensitive" } } },
-        { employee: { nip: { contains: search, mode: "insensitive" } } },
-      ];
+      where.OR = isAdmin
+        ? [
+            { docNumber: { contains: search, mode: "insensitive" } },
+            { employee: { name: { contains: search, mode: "insensitive" } } },
+            { employee: { nip: { contains: search, mode: "insensitive" } } },
+            { category: { contains: search, mode: "insensitive" } },
+          ]
+        : [
+            { docNumber: { contains: search, mode: "insensitive" } },
+            { category: { contains: search, mode: "insensitive" } },
+            { fileName: { contains: search, mode: "insensitive" } },
+          ];
     }
 
     const archives = await prisma.archive.findMany({

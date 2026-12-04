@@ -38,7 +38,7 @@ export function ArchiveTable({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.05] bg-black/[0.015] px-6 py-4 dark:border-white/[0.08] dark:bg-white/[0.015]">
         <div className="flex items-center gap-2.5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800 dark:text-neutral-200">
-            Arsip Kepegawaian Aktif
+            {isAdmin ? "Arsip Kepegawaian Aktif" : "Daftar Arsip Saya"}
           </h3>
           <span className="rounded-full bg-black/[0.06] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-neutral-700 dark:bg-white/10 dark:text-neutral-300">
             {archives.length} berkas
@@ -91,13 +91,19 @@ export function ArchiveTable({
           </div>
           <h4 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">
             {totalCount === 0
-              ? "Belum ada data arsip kepegawaian"
+              ? isAdmin
+                ? "Belum ada data arsip kepegawaian"
+                : "Belum Ada Dokumen"
               : "Tidak ada dokumen yang sesuai"}
           </h4>
           <p className="mt-1 max-w-sm text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
             {totalCount === 0
-              ? "Mulai tambahkan dokumen arsip pegawai SMPN 7 Jakarta melalui tombol Tambah Arsip."
-              : "Coba sesuaikan kata kunci pencarian atau ganti filter divisi dan kategori."}
+              ? isAdmin
+                ? "Mulai tambahkan dokumen arsip pegawai SMPN 7 Jakarta melalui tombol Tambah Arsip."
+                : "Belum ada dokumen yang diunggah. Silakan klik + Tambah Arsip untuk mengunggah berkas Anda."
+              : isAdmin
+                ? "Coba sesuaikan kata kunci pencarian atau ganti filter divisi dan kategori."
+                : "Coba sesuaikan kata kunci pencarian atau ganti filter kategori dokumen."}
           </p>
           <div className="mt-5 flex items-center gap-2.5">
             {totalCount === 0 ? (
@@ -107,7 +113,7 @@ export function ArchiveTable({
                 leftIcon={<Plus className="h-3.5 w-3.5" />}
                 onClick={onAddNew}
               >
-                Tambah Arsip Pertama
+                {isAdmin ? "Tambah Arsip Pertama" : "Tambah Arsip"}
               </Button>
             ) : (
               <Button variant="outline" size="sm" onClick={onResetFilters}>

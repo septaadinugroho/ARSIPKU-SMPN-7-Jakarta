@@ -135,6 +135,7 @@ export const authOptions: NextAuthOptions = {
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.sub;
+        session.user.isAdmin = isAdminUser(session.user.email);
       }
       session.accessToken = token.accessToken;
       session.error = token.error;

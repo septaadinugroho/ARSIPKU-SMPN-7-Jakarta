@@ -13,13 +13,12 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   try {
     const { id } = await params;
-    const body = (await request.json()) as Partial<ArchiveFormPayload>;
 
     const existing = await prisma.archive.findUnique({ where: { id } });
     if (!existing) {
@@ -45,6 +44,8 @@ export async function PUT(
         { status: 403 }
       );
     }
+
+    const body = (await request.json()) as Partial<ArchiveFormPayload>;
 
     const nip = body.nip?.trim();
     const name = body.name?.trim();
@@ -179,7 +180,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getServerSession(authOptions);
-  if (!session) {
+  if (!session?.user?.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

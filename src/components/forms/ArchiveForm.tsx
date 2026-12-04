@@ -328,24 +328,17 @@ export function ArchiveForm({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidthClassName="max-w-2xl">
-      {/* macOS Sheet Window Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-black/[0.06] bg-black/[0.02] px-6 py-4 dark:border-white/[0.08] dark:bg-white/[0.02]">
-        <div className="flex items-center gap-3">
-          <div className="hidden items-center gap-1.5 pr-1 sm:flex">
-            <span className="traffic-dot border border-[#E0443E] bg-[#FF5F56]" />
-            <span className="traffic-dot border border-[#DEA123] bg-[#FFBD2E]" />
-            <span className="traffic-dot border border-[#1AAB29] bg-[#27C93F]" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold tracking-tight text-neutral-900 dark:text-white">
-              {mode === "edit"
-                ? "Ubah Data Arsip Kepegawaian"
-                : "Tambah Arsip Dokumen Baru"}
-            </h3>
-            <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-              Metadata terhubung langsung ke Google Drive &amp; Database
-            </p>
-          </div>
+      {/* Modal Sheet Header */}
+      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-black/[0.06] bg-black/[0.02] px-6 py-4 dark:border-white/[0.08] dark:bg-white/[0.02]">
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold tracking-tight text-neutral-900 dark:text-white">
+            {mode === "edit"
+              ? "Ubah Data Arsip Kepegawaian"
+              : "Tambah Arsip Dokumen Baru"}
+          </h3>
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+            Metadata terhubung langsung ke Google Drive &amp; Database
+          </p>
         </div>
         <button
           type="button"
@@ -371,31 +364,33 @@ export function ArchiveForm({
           )}
 
           {/* Quick-Pick Pegawai Terdaftar */}
-          <div className="rounded-2xl border border-black/[0.06] bg-black/[0.025] p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200">
-                <UserCheck className="h-4 w-4 text-[#0A84FF]" />
-                <span>Pilihan Data Pegawai</span>
-              </div>
-              <div className="relative sm:w-80">
-                <select
-                  value={selectedEmployeeId}
-                  onChange={(e) => handleEmployeeSelect(e.target.value)}
-                  className="h-9 w-full appearance-none rounded-xl border border-black/10 bg-white/75 pl-3 pr-8 text-xs font-medium text-neutral-800 transition-colors focus:border-[#0A84FF] focus:outline-none focus:ring-2 focus:ring-[#0A84FF]/30 dark:border-white/10 dark:bg-white/[0.07] dark:text-neutral-200 cursor-pointer"
-                >
-                  <option value="NEW">
-                    + Input Pegawai Baru / Isi Manual
-                  </option>
-                  {employees.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.name} — {emp.nip}
+          {employees.length > 0 && (
+            <div className="rounded-2xl border border-black/[0.06] bg-black/[0.025] p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200">
+                  <UserCheck className="h-4 w-4 text-[#0A84FF]" />
+                  <span>Pilihan Data Pegawai</span>
+                </div>
+                <div className="relative sm:w-80">
+                  <select
+                    value={selectedEmployeeId}
+                    onChange={(e) => handleEmployeeSelect(e.target.value)}
+                    className="h-9 w-full appearance-none rounded-xl border border-black/10 bg-white/75 pl-3 pr-8 text-xs font-medium text-neutral-800 transition-colors focus:border-[#0A84FF] focus:outline-none focus:ring-2 focus:ring-[#0A84FF]/30 dark:border-white/10 dark:bg-white/[0.07] dark:text-neutral-200 cursor-pointer"
+                  >
+                    <option value="NEW">
+                      + Input Pegawai Baru / Isi Manual
                     </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name} — {emp.nip}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Grid Pegawai 2x2 */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

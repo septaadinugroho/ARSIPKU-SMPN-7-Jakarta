@@ -73,19 +73,12 @@ export function ArchivePreviewModal({
       onClose={onClose}
       maxWidthClassName={showIframe ? "max-w-4xl" : "max-w-2xl"}
     >
-      {/* macOS QuickLook Header */}
+      {/* Modal Preview Header */}
       <div className="flex shrink-0 items-start justify-between gap-4 border-b border-black/[0.06] bg-black/[0.03] px-6 py-4 dark:border-white/[0.08] dark:bg-white/[0.03]">
         <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <div className="hidden items-center gap-1.5 sm:flex">
-              <span className="traffic-dot border border-[#E0443E] bg-[#FF5F56]" />
-              <span className="traffic-dot border border-[#DEA123] bg-[#FFBD2E]" />
-              <span className="traffic-dot border border-[#1AAB29] bg-[#27C93F]" />
-            </div>
-            <span className="inline-block rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-              {archive.category}
-            </span>
-          </div>
+          <span className="inline-block rounded-full border border-blue-500/20 bg-blue-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+            {archive.category}
+          </span>
           <h3 className="mt-2.5 break-words font-mono text-base font-bold tracking-tight tabular-nums text-neutral-900 sm:text-lg dark:text-white">
             {archive.docNumber}
           </h3>

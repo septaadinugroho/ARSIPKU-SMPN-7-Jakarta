@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { DOCUMENT_CATEGORIES, EMPLOYEE_DIVISIONS } from "@/types";
 
 interface FilterBarProps {
+  isAdmin?: boolean;
   search: string;
   onSearchChange: (value: string) => void;
   division: string;
@@ -25,6 +26,7 @@ interface FilterBarProps {
 }
 
 export function FilterBar({
+  isAdmin = true,
   search,
   onSearchChange,
   division,
@@ -38,7 +40,7 @@ export function FilterBar({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const hasActiveFilter =
-    search.trim().length > 0 || division !== "" || category !== "";
+    search.trim().length > 0 || (isAdmin && division !== "") || category !== "";
 
   return (
     <div className="liquid-glass rounded-2xl p-2.5 sm:p-3">
@@ -55,7 +57,11 @@ export function FilterBar({
             type="text"
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cari nama pegawai, NIP 18 digit, atau nomor surat..."
+            placeholder={
+              isAdmin
+                ? "Cari nama pegawai, NIP 18 digit, atau nomor surat..."
+                : "Cari nomor dokumen, kategori, atau nama file Anda..."
+            }
             className="h-10 w-full rounded-xl border border-black/[0.06] bg-black/[0.04] pl-10 pr-9 text-xs text-[#1D1D1F] placeholder:text-neutral-400 transition-all focus:border-[#0A84FF] focus:bg-white/80 focus:outline-none focus:ring-2 focus:ring-[#0A84FF]/35 sm:text-sm dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-[#F5F5F7] dark:placeholder:text-neutral-500 dark:focus:bg-white/[0.09]"
           />
           {search && (
@@ -73,24 +79,26 @@ export function FilterBar({
           )}
         </div>
 
-        {/* Dropdown Divisi (5 Kategori Baku) */}
-        <div className="relative w-full shrink-0 md:w-56">
-          <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-          <select
-            value={division}
-            onChange={(e) => onDivisionChange(e.target.value)}
-            aria-label="Filter Divisi atau Unit Kerja"
-            className="h-10 w-full appearance-none rounded-xl border border-black/[0.06] bg-black/[0.04] pl-9 pr-8 text-xs font-medium text-neutral-800 transition-all focus:border-[#0A84FF] focus:outline-none focus:ring-2 focus:ring-[#0A84FF]/35 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-neutral-200 cursor-pointer"
-          >
-            <option value="">Semua Divisi / Unit Kerja</option>
-            {divisions.map((div) => (
-              <option key={div} value={div}>
-                {div}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
-        </div>
+        {/* Dropdown Divisi (5 Kategori Baku — Khusus Admin) */}
+        {isAdmin && (
+          <div className="relative w-full shrink-0 md:w-56">
+            <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+            <select
+              value={division}
+              onChange={(e) => onDivisionChange(e.target.value)}
+              aria-label="Filter Divisi atau Unit Kerja"
+              className="h-10 w-full appearance-none rounded-xl border border-black/[0.06] bg-black/[0.04] pl-9 pr-8 text-xs font-medium text-neutral-800 transition-all focus:border-[#0A84FF] focus:outline-none focus:ring-2 focus:ring-[#0A84FF]/35 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-neutral-200 cursor-pointer"
+            >
+              <option value="">Semua Divisi / Unit Kerja</option>
+              {divisions.map((div) => (
+                <option key={div} value={div}>
+                  {div}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+          </div>
+        )}
 
         {/* Dropdown Kategori Dokumen (7 Kategori Baku) */}
         <div className="relative w-full shrink-0 md:w-64">

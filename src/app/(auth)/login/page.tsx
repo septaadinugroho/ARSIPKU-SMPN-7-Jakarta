@@ -9,7 +9,6 @@ import {
   Loader2,
   LockKeyhole,
 } from "lucide-react";
-import { LiquidBackground } from "@/components/ui/LiquidBackground";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 function LoginCard() {
@@ -24,7 +23,7 @@ function LoginCard() {
   };
 
   return (
-    <div className="liquid-glass relative z-10 w-full max-w-md overflow-hidden rounded-3xl">
+    <div className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-white/50 bg-white/60 shadow-[0_20px_60px_rgba(15,23,42,0.18)] ring-1 ring-inset ring-white/40 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-slate-900/60 dark:shadow-[0_20px_60px_rgba(0,0,0,0.45)] dark:ring-white/10">
       <div className="p-8">
         {/* Institutional Brand Header */}
         <div className="flex flex-col items-center text-center">
@@ -45,7 +44,7 @@ function LoginCard() {
           <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-[#0A84FF] dark:text-blue-400">
             ARSIPKU
           </h1>
-          <p className="mt-1 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+          <p className="mt-1 text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
             Arsip Kepegawaian &amp; Tata Usaha
           </p>
         </div>
@@ -64,11 +63,11 @@ function LoginCard() {
         )}
 
         {/* Info Box */}
-        <div className="mt-6 rounded-2xl border border-black/[0.06] bg-black/[0.025] p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">
+        <div className="mt-6 rounded-2xl border border-black/10 bg-white/45 p-4 backdrop-blur-md dark:border-white/10 dark:bg-white/5">
           <div className="flex items-start gap-3">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#30D158]" />
-            <div className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
-              Gunakan akun Google resmi atau akun pengelola kepegawaian untuk mengakses arsip, mengunggah dokumen ke Google Drive, dan mengekspor laporan Excel.
+            <div className="text-xs leading-relaxed text-neutral-700 dark:text-neutral-200">
+              Gunakan akun Google resmi atau akun email kepegawaian untuk mengakses website ini demi keamanan data bersama.
             </div>
           </div>
         </div>
@@ -109,7 +108,7 @@ function LoginCard() {
           </span>
         </button>
 
-        <div className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-neutral-400 dark:text-neutral-500">
+        <div className="mt-6 flex items-center justify-center gap-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
           <LockKeyhole className="h-3 w-3" />
           <span>
             &copy; {new Date().getFullYear()} SMPN 7 Jakarta &mdash; Akses
@@ -123,8 +122,12 @@ function LoginCard() {
 
 export default function LoginPage() {
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12">
-      <LiquidBackground />
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[url('/bg-login.png')] bg-cover bg-center bg-no-repeat p-4">
+      {/* Subtle Overlay for Liquid Glass Contrast */}
+      <div
+        className="pointer-events-none absolute inset-0 bg-slate-950/35 backdrop-blur-[2px] dark:bg-slate-950/50"
+        aria-hidden="true"
+      />
 
       {/* Floating Theme Toggle */}
       <div className="fixed right-5 top-5 z-20">
@@ -133,7 +136,7 @@ export default function LoginPage() {
 
       <Suspense
         fallback={
-          <div className="liquid-glass relative z-10 h-96 w-full max-w-md animate-pulse rounded-3xl" />
+          <div className="relative z-10 h-96 w-full max-w-md animate-pulse rounded-3xl border border-white/50 bg-white/60 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/15 dark:bg-slate-900/60" />
         }
       >
         <LoginCard />
